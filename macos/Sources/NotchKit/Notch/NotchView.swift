@@ -8,15 +8,28 @@ struct NotchView: View {
         // Reading the indicators here makes this view follow the widgets' progress.
         // ponytail: first indicator left of the notch, the rest share the right; widen the ears if that gets crowded.
         let indicators = WidgetStore.shared.visible.compactMap { $0.indicator?() }
-        let ears = !indicators.isEmpty && !notch.notch.isEmpty
-        let collapsed = CGSize(width: notch.notch.width + (ears ? 2 * NotchGeometry.earWidth : 0), height: notch.notch.height)
-        let size = notch.expanded ? notch.expandedSize : collapsed
-        let radius: CGFloat = notch.expanded ? 24 : 10
+        let ears = !indicators.isEmpty && (notch.drawn || !notch.notch.isEmpty)
+        let size = notch.expanded ? notch.expandedSize : notch.collapsedSize(ears: ears)
+        let radius: CGFloat = notch.expanded ? 24 : min(10, min(size.width, size.height) / 2)
+        // Corners round on the side facing into the screen.
+        let edge = notch.edge
+        let r = { (sides: [NotchGeometry.Edge]) in sides.contains(edge) ? 0 : radius }
+        let alignment: Alignment = switch edge {
+        case .top: .top
+        case .bottom: .bottom
+        case .left: .leading
+        case .right: .trailing
+        }
         ZStack(alignment: .top) {
-            UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
+            UnevenRoundedRectangle(topLeadingRadius: r([.top, .left]), bottomLeadingRadius: r([.bottom, .left]),
+                                   bottomTrailingRadius: r([.bottom, .right]), topTrailingRadius: r([.top, .right]), style: .continuous)
                 .fill(.black)
             if notch.expanded {
                 ExpandedView(notch: notch).transition(.opacity)
+            } else if ears && notch.drawn {
+                let stack = edge.isHorizontal ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+                stack { ForEach(indicators.indices, id: \.self) { indicators[$0] } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if ears {
                 HStack(spacing: 6) {
                     indicators[0]
@@ -37,7 +50,7 @@ struct NotchView: View {
         }
         .onChange(of: dropTargeted) { notch.hover($1) }
         .onChange(of: ears, initial: true) { notch.setEars($1) }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
     }
@@ -68,7 +81,7 @@ private struct ExpandedView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Color.clear.frame(width: notch.notch.width)
+                Color.clear.frame(width: notch.drawn ? 0 : notch.notch.width)
                 HStack(spacing: 8) {
                     Text(current?.title ?? "NotchKit").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     iconButton("gearshape", "Settings") { SettingsWindow.show() }.foregroundStyle(.secondary)

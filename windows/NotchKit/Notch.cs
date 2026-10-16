@@ -67,7 +67,7 @@ static class WidgetStore
     }
 }
 
-/// Windows has no notch, so NotchKit draws one: a small black tab at the top centre of the main screen that
+/// Windows has no notch, so NotchKit draws one: a small black tab centred on an edge of the main screen (top by default) that
 /// opens into the panel on hover. The window is always the full panel size; everything outside the black shape
 /// is fully transparent, which Windows treats as click-through, so the apps beneath stay usable.
 sealed class NotchWindow : Window
@@ -86,10 +86,26 @@ sealed class NotchWindow : Window
         {
             panelHeight = value;
             Prefs.Set("panelHeight", value);
-            Height = value + HoverPad;
+            Place();
             if (Expanded) Animate();
         }
     }
+
+    string edge = Prefs.Get("notchEdge", "top");
+    /// Screen edge the notch sits on: top, bottom, left or right.
+    public string Edge
+    {
+        get => edge;
+        set
+        {
+            edge = value;
+            Prefs.Set("notchEdge", value);
+            Place();
+            Render();
+            Animate();
+        }
+    }
+    bool Sideways => edge is "left" or "right";
 
     // Alpha 1 is invisible but still takes the mouse: a slightly taller hover target than the visible tab.
     readonly Border hit = new()
@@ -119,10 +135,7 @@ sealed class NotchWindow : Window
         Topmost = true;
         ShowInTaskbar = false;
         ShowActivated = false;
-        Width = ExpandedWidth;
-        Height = panelHeight + HoverPad;
-        Top = 0;
-        Left = (SystemParameters.PrimaryScreenWidth - ExpandedWidth) / 2;
+        Place();
 
         var strip = new DockPanel { Height = StripHeight, Margin = new Thickness(12, 0, 12, 0) };
         var right = Ui.Row(6, title, Ui.IconButton(G.Settings, "Settings", () => SettingsWindow.Open(), 13));
@@ -217,12 +230,37 @@ sealed class NotchWindow : Window
         return point.X >= -1 && point.Y >= -1 && point.X <= hit.ActualWidth + 1 && point.Y <= hit.ActualHeight + 1;
     }
 
+    /// Puts the window, panel-sized, flush against the chosen edge of the work area, and points the hover pad inward.
+    void Place()
+    {
+        var area = SystemParameters.WorkArea;
+        Width = ExpandedWidth + (Sideways ? HoverPad : 0);
+        Height = panelHeight + (Sideways ? 0 : HoverPad);
+        Left = edge switch { "left" => area.Left, "right" => area.Right - Width, _ => area.Left + (area.Width - Width) / 2 };
+        Top = edge switch { "top" => area.Top, "bottom" => area.Bottom - Height, _ => area.Top + (area.Height - Height) / 2 };
+        hit.Padding = edge switch
+        {
+            "bottom" => new Thickness(0, HoverPad, 0, 0), "left" => new Thickness(0, 0, HoverPad, 0),
+            "right" => new Thickness(HoverPad, 0, 0, 0), _ => new Thickness(0, 0, 0, HoverPad),
+        };
+        hit.HorizontalAlignment = edge switch { "left" => HorizontalAlignment.Left, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
+        hit.VerticalAlignment = edge switch { "bottom" => VerticalAlignment.Bottom, "top" => VerticalAlignment.Top, _ => VerticalAlignment.Center };
+        indicators.Orientation = Sideways ? Orientation.Vertical : Orientation.Horizontal;
+    }
+
     void Animate()
     {
         double width = Expanded ? ExpandedWidth : ears ? EarsWidth : IdleWidth;
         double height = Expanded ? panelHeight : ears ? EarsHeight : IdleHeight;
-        var radius = Expanded ? 20 : ears ? 10 : 4;
-        shape.CornerRadius = new CornerRadius(0, 0, radius, radius);
+        // On the left and right edges the collapsed tab stands upright.
+        if (!Expanded && Sideways) (width, height) = ears ? (EarsHeight + 8, EarsWidth / 2) : (height, width);
+        double radius = Expanded ? 20 : ears ? 10 : 4;
+        // Corners round on the side facing into the screen.
+        shape.CornerRadius = edge switch
+        {
+            "bottom" => new CornerRadius(radius, radius, 0, 0), "left" => new CornerRadius(0, radius, radius, 0),
+            "right" => new CornerRadius(radius, 0, 0, radius), _ => new CornerRadius(0, 0, radius, radius),
+        };
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         shape.BeginAnimation(WidthProperty, new DoubleAnimation(width, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
         shape.BeginAnimation(HeightProperty, new DoubleAnimation(height, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
@@ -261,7 +299,8 @@ sealed class NotchWindow : Window
         foreach (var widget in widgets)
             if (widget.Indicator() is FrameworkElement indicator)
             {
-                indicator.Margin = new Thickness(indicators.Children.Count == 0 ? 0 : 10, 0, 0, 0);
+                var gap = indicators.Children.Count == 0 ? 0 : 10;
+                indicator.Margin = Sideways ? new Thickness(0, gap, 0, 0) : new Thickness(gap, 0, 0, 0);
                 indicators.Children.Add(indicator);
             }
         var wanted = indicators.Children.Count > 0;

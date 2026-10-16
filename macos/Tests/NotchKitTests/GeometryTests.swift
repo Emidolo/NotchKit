@@ -37,3 +37,17 @@ private let screen = CGRect(x: 0, y: 0, width: 1920, height: 1243)
     #expect(!NotchGeometry.isFullscreen(window: zoomed, display: screen, safeTop: 37))
     #expect(!NotchGeometry.isFullscreen(window: ordinary, display: screen, safeTop: 37))
 }
+
+@Test func drawnTabSitsFlushOnEachEdge() {
+    let size = CGSize(width: 600, height: 160)
+    #expect(NotchGeometry.rect(on: .top, of: screen, size: size) == CGRect(x: 660, y: 1083, width: 600, height: 160))
+    #expect(NotchGeometry.rect(on: .bottom, of: screen, size: size) == CGRect(x: 660, y: 0, width: 600, height: 160))
+    #expect(NotchGeometry.rect(on: .left, of: screen, size: size) == CGRect(x: 0, y: 541.5, width: 600, height: 160))
+    #expect(NotchGeometry.rect(on: .right, of: screen, size: size) == CGRect(x: 1320, y: 541.5, width: 600, height: 160))
+}
+
+@Test func sideTabsStandUpright() {
+    #expect(NotchGeometry.tabSize(edge: .bottom, ears: false) == CGSize(width: 180, height: 7))
+    #expect(NotchGeometry.tabSize(edge: .left, ears: false) == CGSize(width: 7, height: 180))
+    #expect(NotchGeometry.tabSize(edge: .right, ears: true) == CGSize(width: 34, height: 120))
+}

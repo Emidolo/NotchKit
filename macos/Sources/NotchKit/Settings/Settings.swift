@@ -110,6 +110,12 @@ private struct GeneralSettings: View {
                 Slider(value: $preferences.hoverDelay, in: 0...1, step: 0.05) {
                     Text("Open after hovering for \(preferences.hoverDelay, format: .number.precision(.fractionLength(2))) s")
                 }
+                Picker("Position", selection: $notch.edge) {
+                    Text("Top").tag(NotchGeometry.Edge.top)
+                    Text("Bottom").tag(NotchGeometry.Edge.bottom)
+                    Text("Left").tag(NotchGeometry.Edge.left)
+                    Text("Right").tag(NotchGeometry.Edge.right)
+                }
                 Picker("Panel height", selection: $notch.panelHeight) {
                     Text("Compact").tag(160.0)
                     Text("Regular").tag(220.0)

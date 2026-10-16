@@ -154,6 +154,9 @@ sealed class SettingsWindow : Window
         delay.ValueChanged += (_, e) => { Prefs.Set("hoverDelay", e.NewValue); ShowDelay(e.NewValue); };
         ShowDelay(delay.Value);
 
+        var position = Ui.Picker("Position", v => notch.Edge = v);
+        Ui.SetOptions(position, [("Top", "top"), ("Bottom", "bottom"), ("Left", "left"), ("Right", "right")], notch.Edge);
+
         var height = Ui.Picker("Panel height", v => notch.PanelHeight = double.Parse(v));
         Ui.SetOptions(height, [("Compact", "180"), ("Regular", "220"), ("Tall", "300")], notch.PanelHeight.ToString());
 
@@ -208,6 +211,7 @@ sealed class SettingsWindow : Window
         return Ui.Column(0,
             Section("Notch",
                 delayLabel, delay,
+                Labeled("Position", position),
                 Labeled("Panel height", height),
                 Check("Hide over fullscreen apps", Prefs.Get("hideInFullscreen", false), on => { Prefs.Set("hideInFullscreen", on); notch.UpdateVisibility(); }),
                 Check("Keyboard shortcut to open the notch", Prefs.Get("shortcutEnabled", true), on => { Prefs.Set("shortcutEnabled", on); AppHost.ApplyShortcut(); }),

@@ -36,6 +36,15 @@ final class NotchController {
         }
     }
     var expandedSize: CGSize { CGSize(width: NotchGeometry.expandedWidth, height: panelHeight) }
+    /// Screen edge the notch sits on, from Settings.
+    var edge = NotchGeometry.Edge(rawValue: UserDefaults.standard.string(forKey: "notchEdge") ?? "") ?? .top {
+        didSet {
+            UserDefaults.standard.set(edge.rawValue, forKey: "notchEdge")
+            refresh()
+        }
+    }
+    /// Off the top edge there is no camera notch to wrap, so a tab is drawn instead.
+    var drawn: Bool { edge != .top }
     /// Notch in screen coordinates. Zero-sized (anchored under the menu bar) on Macs without one.
     private(set) var notch = CGRect.zero
     /// The collapsed notch is widened to make room for widget indicators.
@@ -47,6 +56,7 @@ final class NotchController {
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var displayID: CGDirectDisplayID = 0
     @ObservationIgnored private var safeTop: CGFloat = 0
+    @ObservationIgnored private var screenFrame = CGRect.zero
     private let spring = Animation.spring(response: 0.38, dampingFraction: 0.8)
 
     private init() {
@@ -60,11 +70,18 @@ final class NotchController {
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.screens.first else { return }
         displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
         safeTop = screen.safeAreaInsets.top
+        screenFrame = screen.frame
         notch = NotchGeometry.notchRect(screen: screen.frame, safeTop: safeTop,
                                         leftAux: screen.auxiliaryTopLeftArea?.width,
                                         rightAux: screen.auxiliaryTopRightArea?.width)
             ?? CGRect(x: screen.frame.midX, y: screen.visibleFrame.maxY, width: 0, height: 0)
         place(expanded: expanded)
+    }
+
+    /// The collapsed shape: the camera notch (widened by the ears) or the drawn tab.
+    func collapsedSize(ears: Bool) -> CGSize {
+        drawn ? NotchGeometry.tabSize(edge: edge, ears: ears)
+            : CGSize(width: notch.width + (ears ? 2 * NotchGeometry.earWidth : 0), height: notch.height)
     }
 
     func toggle() { expanded ? collapse() : expand() }
@@ -134,11 +151,17 @@ final class NotchController {
     func updateVisibility() { place(expanded: expanded) }
 
     private func place(expanded: Bool) {
-        let hidden = (!expanded && notch.isEmpty)
+        let hidden = (!expanded && !drawn && notch.isEmpty)
             || (UserDefaults.standard.bool(forKey: "hideInFullscreen") && inFullscreen)
         guard !hidden else { return panel.orderOut(nil) }
-        let collapsed = notch.insetBy(dx: ears ? -NotchGeometry.earWidth : 0, dy: 0)
-        panel.setFrame(expanded ? NotchGeometry.expandedRect(around: notch, size: expandedSize) : collapsed, display: true)
+        let frame = if drawn {
+            NotchGeometry.rect(on: edge, of: screenFrame, size: expanded ? expandedSize : collapsedSize(ears: ears))
+        } else if expanded {
+            NotchGeometry.expandedRect(around: notch, size: expandedSize)
+        } else {
+            notch.insetBy(dx: ears ? -NotchGeometry.earWidth : 0, dy: 0)
+        }
+        panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
     }
 
