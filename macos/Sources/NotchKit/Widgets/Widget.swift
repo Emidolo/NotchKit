@@ -58,7 +58,7 @@ struct EmptyHint: View {
 final class WidgetStore {
     static let shared = WidgetStore()
     /// The central widget list: everything the app has, in default order. A new widget is added here.
-    static let registry: [Widget] = [.music, .converter, .youTube, .wallpaper, .keepAwake, .ask, .typer]
+    static let registry: [Widget] = [.music, .converter, .youTube, .wallpaper, .keepAwake, .ask, .typer, .voice]
 
     private(set) var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "widgetOrder") } }
     private(set) var disabled: Set<String> { didSet { UserDefaults.standard.set(Array(disabled), forKey: "disabledWidgets") } }
@@ -85,6 +85,7 @@ final class WidgetStore {
     /// A switched-off widget also stops working in the background (no keep-awake, no clipboard prompts).
     func setEnabled(_ id: String, _ on: Bool) {
         if on { disabled.remove(id) } else { disabled.insert(id) }
+        if id == Widget.voice.id, !on { VoiceModel.shared.setOn(false) }
         KeepAwake.shared.evaluate()
     }
 

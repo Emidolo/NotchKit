@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotchController.shared.refresh()
         Clipboard.refresh()
         KeepAwake.shared.start()
+        if WidgetStore.shared.isEnabled(Widget.voice.id) { VoiceModel.shared.start() }
         Preferences.shared.applyShortcut()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
@@ -61,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         KeepAwake.shared.closedLid.revertNow()
+        VoiceModel.shared.terminate()
     }
 
     /// `notchkit://` URLs come from the Claude Code hooks. Files opened with the app
