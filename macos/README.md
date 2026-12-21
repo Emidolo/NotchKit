@@ -4,7 +4,7 @@ A native macOS app that lives in the MacBook notch. Hover over the notch (or pre
 
 ## Widgets
 
-- **Music** — controls Spotify or Apple Music: artwork, title, previous / play-pause / next, and the player's volume.
+- **Music** — controls Spotify or Apple Music: artwork, title, previous / play-pause / next, and the player's volume. Lyrics follow the song when [LRCLIB](https://lrclib.net) has them: while the tab is open, the title and artist are sent there. The tab glows in the cover's colors. Settings → General → Music changes the glow (color, strength, movement) and the lyrics (size, blur), or switches either off.
 - **Converter** — drop files on the notch and pick a format.
   - Images: PNG, JPG, HEIC, WebP, TIFF, GIF, BMP, with a quality slider and an optional maximum size.
   - PDF: PDF → one PNG/JPG per page at a chosen DPI; images → one PDF; merge PDFs.
@@ -17,6 +17,7 @@ A native macOS app that lives in the MacBook notch. Hover over the notch (or pre
 
 - **Ask** — type a question, press Return, and the answer streams in. One question at a time, no chat history. Uses the OpenAI API with your own key (Settings → General → Ask), which is stored in the login keychain.
 - **Typer** — switch it on, copy text, click where it should go, and three seconds later it is typed there key by key (for fields that refuse paste). Esc stops it. The speed is adjustable.
+- **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when you open the tab, then every minute while it stays open.
 
 While the notch is closed, small indicators beside it show conversion and download progress, a keep-awake countdown, Claude Code's status, and a pause mark when you paused the wallpaper.
 
@@ -118,7 +119,7 @@ Sources/NotchKit/
   Notch/               the panel over the notch: geometry, window, hover/drop handling, view
   Widgets/
     Widget.swift       the Widget type and WidgetStore.registry, the central list
-    Music/ Converter/ YouTube/ Wallpaper/ KeepAwake/ Ask/ Typer/     one folder per widget: view + view model
+    Music/ Converter/ YouTube/ Wallpaper/ KeepAwake/ Ask/ Typer/ Limits/     one folder per widget: view + view model
   Shared/              running external tools, the global shortcut, the clipboard check
   Settings/            the Settings window
 Scripts/claude-hooks.py
@@ -127,7 +128,7 @@ Tests/NotchKitTests/
 
 To add a widget: make a folder with its view and view model, declare `static let myWidget = Widget(id:title:icon:) { AnyView(MyView()) }` in an extension of `Widget`, and add it to `WidgetStore.registry`. Pass `indicator:` to show something beside the closed notch.
 
-It is built to sit idle: everything is driven by notifications except two timers, the clipboard check (one integer compare a second, off when clipboard detection and Typer are both off) and the process list (every 10 seconds, only while a process rule is on).
+It is built to sit idle: everything is driven by notifications except a few timers: the open Music tab (every 5 seconds) and Limits tab (every minute), the clipboard check (one integer compare a second, off when clipboard detection and Typer are both off) and the process list (every 10 seconds, only while a process rule is on).
 
 ## Known limits
 

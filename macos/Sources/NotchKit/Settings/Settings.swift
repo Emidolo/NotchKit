@@ -103,6 +103,8 @@ private struct GeneralSettings: View {
     @Bindable private var notch = NotchController.shared
     @Bindable private var converter = ConverterModel.shared
     @Bindable private var youTube = YouTubeModel.shared
+    @Bindable private var lyrics = LyricsModel.shared
+    @Bindable private var look = MusicLook.shared
 
     var body: some View {
         Form {
@@ -146,6 +148,28 @@ private struct GeneralSettings: View {
 
             Section("Clipboard") {
                 Toggle("Offer a download when a YouTube link is copied", isOn: $youTube.detectClipboard)
+            }
+
+            Section("Music") {
+                Picker("Glow", selection: $look.glow) {
+                    Text("From the cover").tag(MusicLook.Glow.cover)
+                    Text("One color").tag(MusicLook.Glow.color)
+                    Text("Off").tag(MusicLook.Glow.off)
+                }
+                if look.glow == .color { ColorPicker("Glow color", selection: $look.glowColor, supportsOpacity: false) }
+                if look.glow != .off {
+                    Slider(value: $look.glowStrength, in: 0.2...1) { Text("Glow strength") }
+                    Toggle("Glow moves", isOn: $look.glowMoves)
+                }
+                Toggle("Show lyrics", isOn: $lyrics.enabled)
+                Picker("Lyrics size", selection: $look.lyricsSize) {
+                    Text("Small").tag(14.0)
+                    Text("Medium").tag(17.0)
+                    Text("Large").tag(21.0)
+                }
+                Toggle("Blur the lines that aren't being sung", isOn: $look.blurLyrics)
+                Text("Looks up the song that is playing, by title and artist, on lrclib.net while the Music tab is open.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Ask") { AskSettings() }

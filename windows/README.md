@@ -15,7 +15,7 @@ Without the service the app still keeps the PC awake by itself; only closed-lid 
 
 ## Widgets
 
-- **Music** — whatever Windows shows in its media flyout (Spotify, a browser tab, Media Player…): artwork, title, previous / play-pause / next. No volume slider.
+- **Music** — whatever Windows shows in its media flyout (Spotify, a browser tab, Media Player…): artwork, title, previous / play-pause / next. No volume slider. Lyrics follow the song when [LRCLIB](https://lrclib.net) has them: while the tab is open, the title and artist are sent there. The tab glows in the cover's colors. Settings → General → Music changes the glow (color, strength, movement) and the lyrics (size, blur), or switches either off.
 - **Converter** — drop files on the notch and pick a format.
   - Images: PNG, JPG, WebP, TIFF, GIF, BMP, with a quality slider and an optional maximum size. Reads HEIC when the HEIF extension from the Microsoft Store is installed.
   - PDF → one PNG/JPG per page at a chosen DPI; images → one PDF. Merging PDFs is not supported on Windows.
@@ -24,6 +24,7 @@ Without the service the app still keeps the PC awake by itself; only closed-lid 
 - **Keep Awake** — until turned off, for a set time, or automatically: while chosen apps or processes run, while this app converts or downloads, on AC power, with a second display, or while Claude Code is working. Stops on low battery. Optional closed-lid mode (needs the service).
 - **Ask** — one question to OpenAI, streamed answer. The key is kept in Windows Credential Manager.
 - **Typer** — switch it on, copy text, click where it should go, and three seconds later it is typed there key by key. Esc stops it. It can't type into apps running as administrator.
+- **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when you open the tab, then every minute while it stays open.
 
 The Wallpaper widget is macOS only (MacWall is a Mac app).
 
@@ -78,4 +79,4 @@ Settings → Keep Awake → **Install Hooks** adds hooks to `%USERPROFILE%\.clau
 
 ## Not verified on Windows yet
 
-This was written and compiled on a Mac; the logic tests pass there, but nothing has run on Windows. Worth checking first: the transparent window with the Fluent dark theme, the hover target at the top edge, focus in the Ask field, the media session, the service's power requests (`powercfg /requests` should list "NotchKit Keep Awake"), and the lid action.
+The app has been run on Windows 11: the notch, every tab, Settings, focus in the Ask field, the media session, lyrics and limits. Still worth checking: conversions and downloads, the service's power requests (`powercfg /requests` should list "NotchKit Keep Awake"), and the lid action.

@@ -15,6 +15,10 @@ struct NotchView: View {
         ZStack(alignment: .top) {
             UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
                 .fill(.black)
+                .overlay {
+                    if notch.expanded, notch.current?.id == Widget.music.id { GlowView().transition(.opacity) }
+                }
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous))
             if notch.expanded {
                 ExpandedView(notch: notch).transition(.opacity)
             } else if ears {
@@ -48,7 +52,7 @@ private struct ExpandedView: View {
 
     var body: some View {
         let widgets = WidgetStore.shared.visible
-        let current = widgets.first { $0.id == notch.selected } ?? widgets.first
+        let current = notch.current
         VStack(spacing: 0) {
             // Tabs sit left of the physical notch, the title and settings right of it.
             HStack(spacing: 0) {

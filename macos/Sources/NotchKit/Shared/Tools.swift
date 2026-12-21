@@ -1,9 +1,16 @@
 import SwiftUI
 
-/// External command-line tools (ffmpeg, cwebp, yt-dlp).
+/// External command-line tools (ffmpeg, cwebp, yt-dlp, claude, codex).
 enum Tool {
-    /// Homebrew on Apple Silicon, then on Intel.
-    static let searchPaths = ["/opt/homebrew/bin", "/usr/local/bin"]
+    /// Homebrew on Apple Silicon, then on Intel, then the places claude and codex get installed to:
+    /// Claude Code's own installer, bun, volta, npm, and every Node version nvm has (newest first).
+    static let searchPaths: [String] = {
+        let home = NSHomeDirectory(), nvm = home + "/.nvm/versions/node"
+        let versions = ((try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? [])
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+        return ["/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin", home + "/.bun/bin", home + "/.volta/bin", home + "/.npm-global/bin"]
+            + versions.map { nvm + "/" + $0 + "/bin" }
+    }()
 
     static func find(_ name: String) -> URL? {
         searchPaths.map { URL(fileURLWithPath: $0).appendingPathComponent(name) }
@@ -33,13 +40,23 @@ struct ToolResult: Sendable {
 
 /// Runs a tool out of process. `onLine` receives each line of stdout as it arrives (for progress).
 /// Cancelling the surrounding task terminates the tool.
-func runTool(_ tool: URL, _ arguments: [String], onLine: (@MainActor @Sendable (String) -> Void)? = nil) async -> ToolResult {
+/// A tool that is a server gets `input` and stays up until `answered` accepts a line of its output.
+func runTool(_ tool: URL, _ arguments: [String], input: String? = nil, answered: (@Sendable (String) -> Bool)? = nil,
+             onLine: (@MainActor @Sendable (String) -> Void)? = nil) async -> ToolResult {
     let process = Process()
     let output = Pipe(), error = Pipe()
     process.executableURL = tool
     process.arguments = arguments
     process.environment = Tool.environment
-    process.standardInput = FileHandle.nullDevice
+    process.currentDirectoryURL = FileManager.default.temporaryDirectory
+    let stdin = Pipe()
+    if let input {
+        // Written before the launch, while we still hold the reading end: a tool that quits at once can't raise SIGPIPE.
+        try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+        process.standardInput = stdin
+    } else {
+        process.standardInput = FileHandle.nullDevice
+    }
     process.standardOutput = output
     process.standardError = error
     // Not waitUntilExit(): it spins a run loop and deadlocks when several tools finish at once off the main thread.
@@ -65,6 +82,7 @@ func runTool(_ tool: URL, _ arguments: [String], onLine: (@MainActor @Sendable (
                 current.removeAll(keepingCapacity: true)
                 lines.append(line)
                 await onLine?(line)
+                if answered?(line) == true { try? stdin.fileHandleForWriting.close() }
             }
         } catch {}
         if !current.isEmpty { lines.append(String(decoding: current, as: UTF8.self)) }

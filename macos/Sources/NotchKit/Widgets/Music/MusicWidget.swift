@@ -23,7 +23,8 @@ enum Player: String, CaseIterable, Identifiable {
     /// Music hands artwork over as raw data, which the script writes here. Spotify gives a URL instead.
     static let artworkFile = FileManager.default.temporaryDirectory.appendingPathComponent("NotchKit-artwork")
 
-    /// Returns lines: state, volume, then (unless stopped) title, artist and, for Spotify, the artwork URL.
+    /// Returns lines: state, volume, then (unless stopped) title, artist, position and length in milliseconds (whole numbers,
+    /// because decimals follow the system language) and, for Spotify, the artwork URL.
     var stateScript: String {
         switch self {
         case .spotify: """
@@ -31,7 +32,9 @@ enum Player: String, CaseIterable, Identifiable {
                 set r to (player state as text) & linefeed & sound volume
                 if player state is not stopped then
                     set t to current track
-                    set r to r & linefeed & name of t & linefeed & artist of t & linefeed & artwork url of t
+                    set r to r & linefeed & name of t & linefeed & artist of t
+                    set r to r & linefeed & ((player position * 1000) as integer) & linefeed & duration of t
+                    set r to r & linefeed & artwork url of t
                 end if
                 return r
             end tell
@@ -43,6 +46,10 @@ enum Player: String, CaseIterable, Identifiable {
                 if player state is not stopped then
                     set t to current track
                     set r to r & linefeed & name of t & linefeed & artist of t
+                    -- A radio stream has no length.
+                    try
+                        set r to r & linefeed & ((player position * 1000) as integer) & linefeed & (((duration of t) * 1000) as integer)
+                    end try
                     try
                         set art to raw data of artwork 1 of t
                     end try
@@ -73,11 +80,25 @@ final class MusicModel {
     private(set) var title = ""
     private(set) var artist = ""
     private(set) var isPlaying = false
-    private(set) var artwork: NSImage?
+    private(set) var artwork: NSImage? {
+        didSet {
+            let colors = CoverColors.pick(from: artwork)
+            if colors != coverColors { coverColors = colors }
+        }
+    }
+    /// The artwork's two main colors.
+    private(set) var coverColors = [CoverColors.grey, CoverColors.grey]
     /// The player's own volume, 0...100.
     private(set) var volume = 50.0
     /// A player is running but would not answer: Automation permission is missing.
     private(set) var blocked = false
+
+    /// The song's length in seconds; nil when the player doesn't say.
+    private(set) var duration: Double?
+    /// Where the song was when the player was last asked.
+    @ObservationIgnored private var asked: (position: Double, at: Date) = (0, Date())
+    /// Seconds into the song.
+    var position: Double { asked.position + (isPlaying ? -asked.at.timeIntervalSinceNow : 0) }
 
     @ObservationIgnored private var artworkURL = ""
     @ObservationIgnored private var volumeTask: Task<Void, Never>?
@@ -111,12 +132,15 @@ final class MusicModel {
         if volumeTask == nil { volume = Double(lines[1]) ?? volume }
         title = lines.count > 2 ? lines[2] : ""
         artist = lines.count > 3 ? lines[3] : ""
+        asked = (lines.count > 4 ? (Double(lines[4]) ?? 0) / 1000 : 0, Date())
+        let length = lines.count > 5 ? (Double(lines[5]) ?? 0) / 1000 : 0
+        duration = length > 0 ? length : nil
 
         if player == .music {
             artworkURL = ""
             artwork = NSImage(contentsOf: Player.artworkFile)
         } else {
-            let url = lines.count > 4 ? lines[4] : ""
+            let url = lines.count > 6 ? lines[6] : ""
             guard url != artworkURL else { return }
             artworkURL = url
             artwork = nil
@@ -150,6 +174,7 @@ final class MusicModel {
 
 struct MusicView: View {
     private let model = MusicModel.shared
+    private let lyrics = LyricsModel.shared
 
     var body: some View {
         Group {
@@ -159,8 +184,14 @@ struct MusicView: View {
                 idle
             }
         }
-        // Each time the notch opens: picks up volume or track changes that sent no notification.
-        .task { await model.refresh() }
+        // Each time the notch opens, and every few seconds until it closes: picks up volume changes and seeks,
+        // which send no notification.
+        .task {
+            while !Task.isCancelled {
+                await model.refresh()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
     private func nowPlaying(_ player: Player) -> some View {
@@ -182,23 +213,31 @@ struct MusicView: View {
                 Text([model.artist, player.rawValue].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
+                volume(player)
                 HStack(spacing: 6) {
                     control("backward.fill", "Previous") { model.send("previous track") }
                     control(model.isPlaying ? "pause.fill" : "play.fill", model.isPlaying ? "Pause" : "Play", size: 24) {
                         model.send("playpause")
                     }
                     control("forward.fill", "Next") { model.send("next track") }
-                    Spacer()
-                    Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                    Slider(value: Binding(get: { model.volume }, set: { model.setVolume($0) }), in: 0...100)
-                        .controlSize(.small)
-                        .frame(width: 150)
-                        .accessibilityLabel("\(player.rawValue) volume")
-                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // With lyrics off, the title gets the whole width back.
+            .frame(maxWidth: lyrics.enabled ? 170 : .infinity, alignment: .leading)
+            if lyrics.enabled { LyricsView() }
         }
+    }
+
+    private func volume(_ player: Player) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+            Slider(value: Binding(get: { model.volume }, set: { model.setVolume($0) }), in: 0...100)
+                .controlSize(.mini)
+                .accessibilityLabel("\(player.rawValue) volume")
+            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+        }
+        .font(.caption)
+        .frame(maxWidth: 170)
     }
 
     private func control(_ icon: String, _ label: String, size: CGFloat = 16, action: @escaping () -> Void) -> some View {
