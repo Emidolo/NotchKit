@@ -226,6 +226,11 @@ private struct WidgetSettings: View {
                         Image(systemName: widget.icon).frame(width: 22)
                         Text(widget.title)
                         Spacer()
+                        if widget.id != Widget.music.id {
+                            Toggle("On Home", isOn: Binding(get: { store.isOnHome(widget.id) }, set: { store.setOnHome(widget.id, $0) }))
+                                .toggleStyle(.checkbox)
+                                .disabled(!store.isEnabled(widget.id) || (!store.isOnHome(widget.id) && store.homeActions.count >= WidgetStore.homeLimit))
+                        }
                         Toggle(widget.title, isOn: Binding(get: { store.isEnabled(widget.id) }, set: { store.setEnabled(widget.id, $0) }))
                             .labelsHidden()
                             .toggleStyle(.switch)
@@ -234,7 +239,7 @@ private struct WidgetSettings: View {
                 }
                 .onMove { store.move(from: $0, to: $1) }
             }
-            Text("Drag to reorder the tabs. A widget that is switched off also stops working in the background.")
+            Text("Home shows up to four, in this order; drag to change it. A widget that is switched off also stops working in the background.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding()

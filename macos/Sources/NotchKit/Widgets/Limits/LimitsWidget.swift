@@ -30,6 +30,15 @@ final class LimitsModel {
         }
     }
 
+    /// Runs while the numbers are on show: checks at once (at most once a minute), then every minute until cancelled.
+    func watch() async {
+        while !Task.isCancelled {
+            let age = updated.map { -$0.timeIntervalSinceNow } ?? .infinity
+            if age >= 60 { refresh() }
+            try? await Task.sleep(for: .seconds(age >= 60 ? 60 : 60 - age))
+        }
+    }
+
     /// The last good numbers stay on show when a later check fails.
     private func merge(_ answer: LimitsAnswer, into old: LimitsAnswer) -> LimitsAnswer {
         answer.error == nil ? answer : LimitsAnswer(limits: old.limits, error: answer.error, outdated: answer.outdated)
@@ -75,14 +84,7 @@ private struct LimitsView: View {
             iconButton("arrow.clockwise", refreshLabel) { model.refresh() }
                 .font(.caption).foregroundStyle(.secondary).disabled(model.isRunning)
         }
-        // Only while on show: opening the tab checks (at most once a minute), and it keeps checking until it closes.
-        .task {
-            while !Task.isCancelled {
-                let age = model.updated.map { -$0.timeIntervalSinceNow } ?? .infinity
-                if age >= 60 { model.refresh() }
-                try? await Task.sleep(for: .seconds(age >= 60 ? 60 : 60 - age))
-            }
-        }
+        .task { await model.watch() }
     }
 
     private var refreshLabel: String {
@@ -107,9 +109,7 @@ private struct LimitsView: View {
     }
 
     private func row(_ limit: Limit) -> some View {
-        let fraction = min(max(limit.used / 100, 0), 1)
-        let color: Color = fraction >= 0.9 ? .red : fraction >= 0.75 ? .orange : .white
-        return VStack(spacing: 3) {
+        VStack(spacing: 3) {
             HStack {
                 Text(limit.name).font(.caption)
                 Spacer()
@@ -117,12 +117,22 @@ private struct LimitsView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             .lineLimit(1)
-            GeometryReader { space in
-                Capsule().fill(.white.opacity(0.15))
-                Capsule().fill(color).frame(width: space.size.width * fraction)
-            }
-            .frame(height: 4)
+            LimitBar(limit: limit)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Fills up as the limit is used, and warns by color near the end.
+struct LimitBar: View {
+    let limit: Limit
+
+    var body: some View {
+        let fraction = min(max(limit.used / 100, 0), 1)
+        GeometryReader { space in
+            Capsule().fill(.white.opacity(0.2))
+            Capsule().fill(fraction >= 0.9 ? .red : fraction >= 0.75 ? .orange : .white).frame(width: space.size.width * fraction)
+        }
+        .frame(height: 4)
     }
 }

@@ -58,13 +58,17 @@ struct EmptyHint: View {
 final class WidgetStore {
     static let shared = WidgetStore()
     /// The central widget list: everything the app has, in default order. A new widget is added here.
-    static let registry: [Widget] = [.music, .converter, .youTube, .wallpaper, .keepAwake, .ask, .typer, .limits]
+    static let registry: [Widget] = [.music, .youTube, .converter, .keepAwake, .limits, .ask, .typer, .wallpaper]
         + (VoiceModel.available ? [.voice] : [])
 
     private(set) var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "widgetOrder") } }
     private(set) var disabled: Set<String> { didSet { UserDefaults.standard.set(Array(disabled), forKey: "disabledWidgets") } }
 
+    /// Ids of the widgets offered on Home. nil until the user chooses, so the default can follow what's installed.
+    private(set) var home: [String]? { didSet { UserDefaults.standard.set(home, forKey: "homeWidgets") } }
+
     private init() {
+        home = UserDefaults.standard.stringArray(forKey: "homeWidgets")
         order = WidgetStore.resolve(saved: UserDefaults.standard.stringArray(forKey: "widgetOrder") ?? [], known: WidgetStore.registry.map(\.id))
         disabled = Set(UserDefaults.standard.stringArray(forKey: "disabledWidgets") ?? [])
     }
@@ -80,6 +84,33 @@ final class WidgetStore {
     var all: [Widget] { order.compactMap { id in WidgetStore.registry.first { $0.id == id } } }
     /// The widgets shown as tabs.
     var visible: [Widget] { all.filter { !disabled.contains($0.id) } }
+
+    static let homeLimit = 4
+
+    /// What Home offers, in the user's order. Music has its own place there.
+    var homeActions: [Widget] {
+        let chosen = home ?? WidgetStore.defaultHome(hasAgents: WidgetStore.hasAgents)
+        return Array(visible.filter { $0.id != Widget.music.id && chosen.contains($0.id) }.prefix(WidgetStore.homeLimit))
+    }
+
+    /// The three that need no account or permission, and the limits for those who have some.
+    nonisolated static func defaultHome(hasAgents: Bool) -> [String] {
+        ["youtube", "converter", "keepAwake"] + (hasAgents ? ["limits"] : [])
+    }
+
+    private static let hasAgents = Tool.find("claude") != nil || Tool.find("codex") != nil
+
+    func isOnHome(_ id: String) -> Bool { homeActions.contains { $0.id == id } }
+
+    /// Home holds four; a fifth is refused.
+    func setOnHome(_ id: String, _ on: Bool) {
+        var ids = homeActions.map(\.id).filter { $0 != id }
+        if on {
+            guard ids.count < WidgetStore.homeLimit else { return }
+            ids.append(id)
+        }
+        home = ids
+    }
 
     func isEnabled(_ id: String) -> Bool { !disabled.contains(id) }
 

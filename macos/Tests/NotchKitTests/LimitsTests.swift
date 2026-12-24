@@ -31,3 +31,9 @@ import Testing
     #expect(result.status == 0)
     #expect(result.output == "one\ntwo")
 }
+
+@Test func homeShowsTheLimitClosestToRunningOut() {
+    let answer = LimitsAnswer(limits: [Limit(name: "Session", used: 12, resets: ""), Limit(name: "Week", used: 64, resets: "")])
+    #expect(answer.tightest?.name == "Week")
+    #expect(LimitsAnswer().tightest == nil)
+}

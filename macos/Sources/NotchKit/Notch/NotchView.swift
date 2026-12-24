@@ -4,6 +4,12 @@ struct NotchView: View {
     let notch: NotchController
     @State private var dropTargeted = false
 
+    /// Music lights up its own tab, and Home while a song is on show there.
+    private var glows: Bool {
+        guard let current = notch.current else { return WidgetStore.shared.isEnabled(Widget.music.id) && !MusicModel.shared.title.isEmpty }
+        return current.id == Widget.music.id
+    }
+
     var body: some View {
         // Reading the indicators here makes this view follow the widgets' progress.
         // ponytail: first indicator left of the notch, the rest share the right; widen the ears if that gets crowded.
@@ -25,7 +31,7 @@ struct NotchView: View {
         ZStack(alignment: .top) {
             shape.fill(.black)
                 .overlay {
-                    if notch.expanded, notch.current?.id == Widget.music.id { GlowView().transition(.opacity) }
+                    if notch.expanded, glows { GlowView().transition(.opacity) }
                 }
                 .clipShape(shape)
             if notch.expanded {
@@ -64,43 +70,43 @@ private struct ExpandedView: View {
     let notch: NotchController
 
     var body: some View {
-        let widgets = WidgetStore.shared.visible
         let current = notch.current
         VStack(spacing: 0) {
-            // Tabs sit left of the physical notch, the title and settings right of it.
+            // The way back sits left of the physical notch, the other tools and Settings right of it.
             HStack(spacing: 0) {
-                // ponytail: tabs narrow to stay clear of the notch, down to 20 pt each; about 8 fit, then it needs a second row or a menu.
-                HStack(spacing: 4) {
-                    ForEach(widgets) { widget in
-                        Button { notch.selected = widget.id } label: {
-                            Image(systemName: widget.icon)
-                                .frame(minWidth: 20, maxWidth: 28, minHeight: 24, maxHeight: 24)
-                                .background(widget.id == current?.id ? Color.white.opacity(0.15) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 6))
-                                .contentShape(Rectangle())
+                HStack(spacing: 0) {
+                    if let current {
+                        Button { notch.show(nil) } label: {
+                            Label(current.title, systemImage: "chevron.left").font(.system(size: 13, weight: .semibold))
+                                .frame(height: 24).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help(widget.title)
-                        .accessibilityLabel(widget.title)
+                        .help("Back to Home")
+                        .accessibilityLabel("Back to Home, from \(current.title)")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Color.clear.frame(width: notch.drawn ? 0 : notch.notch.width)
-                HStack(spacing: 8) {
-                    Text(current?.title ?? "NotchKit").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    iconButton("gearshape", "Settings") { SettingsWindow.show() }.foregroundStyle(.secondary)
+                Color.clear.frame(width: notch.notch.width)
+                HStack(spacing: 10) {
+                    Menu {
+                        ForEach(WidgetStore.shared.visible) { widget in
+                            Button { notch.show(widget) } label: { Label(widget.title, systemImage: widget.icon) }
+                        }
+                    } label: {
+                        Image(systemName: "square.grid.2x2").frame(width: 18, height: 18).contentShape(Rectangle())
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .help("All tools").accessibilityLabel("All tools")
+                    iconButton("gearshape", "Settings") { SettingsWindow.show() }
                 }
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(height: notch.stripHeight)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
 
             Group {
-                if let current {
-                    current.view()
-                } else {
-                    EmptyHint(icon: "square.grid.2x2", title: "Every widget is switched off", detail: "Turn some back on in Settings.")
-                }
+                if let current { current.view() } else { HomeView(notch: notch) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding([.horizontal, .bottom], 16)

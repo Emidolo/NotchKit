@@ -33,3 +33,10 @@ private func key(_ characters: String, code: Int, _ flags: NSEvent.ModifierFlags
     #expect(HotKey.set(Shortcut(keyCode: UInt32(kVK_F19), modifiers: UInt32(controlKey | optionKey | shiftKey | cmdKey), label: "test")))
     #expect(HotKey.set(nil))
 }
+
+@MainActor @Test func homeOffersWhatWorksWithoutSetup() {
+    #expect(WidgetStore.defaultHome(hasAgents: false) == ["youtube", "converter", "keepAwake"])
+    #expect(WidgetStore.defaultHome(hasAgents: true).count == WidgetStore.homeLimit)
+    let ids = Set(WidgetStore.registry.map(\.id))
+    #expect(WidgetStore.defaultHome(hasAgents: true).allSatisfy(ids.contains))
+}

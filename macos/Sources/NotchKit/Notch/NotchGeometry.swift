@@ -3,6 +3,8 @@ import CoreGraphics
 /// Pure layout maths, kept free of AppKit so it can be tested.
 enum NotchGeometry {
     static let expandedWidth: CGFloat = 600
+    /// The least the open panel needs: the tab strip and four rows of Home.
+    static let homeHeight: CGFloat = 240
     /// Width of the strip added on each side of the collapsed notch while a widget shows an indicator.
     static let earWidth: CGFloat = 64
 
