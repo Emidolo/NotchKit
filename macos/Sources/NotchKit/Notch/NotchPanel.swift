@@ -27,7 +27,7 @@ final class NotchController {
 
     private(set) var expanded = false
     /// Id of the widget on show; empty for Home.
-    var selected = ""
+    var selected = "" { didSet { if expanded, selected != oldValue { place(expanded: true) } } }
     /// The widget on show; nil on Home, which is also where a switched-off widget leads.
     var current: Widget? { WidgetStore.shared.visible.first { $0.id == selected } }
     /// Height of the expanded panel, from Settings.
@@ -37,7 +37,12 @@ final class NotchController {
             place(expanded: expanded)
         }
     }
-    var expandedSize: CGSize { CGSize(width: NotchGeometry.expandedWidth, height: max(panelHeight, NotchGeometry.homeHeight)) }
+    var expandedSize: CGSize { size(of: current) }
+    private func size(of widget: Widget?) -> CGSize {
+        widget == nil ? NotchGeometry.homeSize(screen: screenFrame.size, strip: stripHeight)
+            : NotchGeometry.toolSize(screen: screenFrame.size, strip: stripHeight, chosenHeight: panelHeight)
+    }
+    var homeScale: CGFloat { NotchGeometry.homeScale(screen: screenFrame.size) }
     /// Screen edge the notch sits on, from Settings.
     var edge = NotchGeometry.Edge(rawValue: UserDefaults.standard.string(forKey: "notchEdge") ?? "") ?? .top {
         didSet {
@@ -58,10 +63,12 @@ final class NotchController {
 
     @ObservationIgnored private let panel = NotchPanel()
     @ObservationIgnored private var pending: Task<Void, Never>?
+    /// The window's size during a change of page.
+    @ObservationIgnored private var room: CGSize?
     @ObservationIgnored private var goHome: Task<Void, Never>?
     @ObservationIgnored private var displayID: CGDirectDisplayID = 0
     @ObservationIgnored private var safeTop: CGFloat = 0
-    @ObservationIgnored private var screenFrame = CGRect.zero
+    private var screenFrame = CGRect.zero
     private let spring = Animation.spring(response: 0.38, dampingFraction: 0.8)
 
     private init() {
@@ -91,7 +98,13 @@ final class NotchController {
 
     /// Goes to a widget, or to Home with nil.
     func show(_ widget: Widget?) {
-        withAnimation(.smooth(duration: 0.25)) { selected = widget?.id ?? "" }
+        // Like opening: the window takes the larger of the two sizes while the shape moves between them.
+        let next = size(of: widget), now = expandedSize
+        room = expanded ? CGSize(width: max(next.width, now.width), height: max(next.height, now.height)) : nil
+        withAnimation(.smooth(duration: 0.25)) { selected = widget?.id ?? "" } completion: {
+            self.room = nil
+            self.place(expanded: self.expanded)
+        }
     }
 
     func toggle() { expanded ? collapse() : expand() }
@@ -174,9 +187,9 @@ final class NotchController {
             || (UserDefaults.standard.bool(forKey: "hideInFullscreen") && inFullscreen)
         guard !hidden else { return panel.orderOut(nil) }
         let frame = if drawn {
-            NotchGeometry.rect(on: edge, of: screenFrame, size: expanded ? expandedSize : collapsedSize(ears: ears))
+            NotchGeometry.rect(on: edge, of: screenFrame, size: expanded ? room ?? expandedSize : collapsedSize(ears: ears))
         } else if expanded {
-            NotchGeometry.expandedRect(around: notch, size: expandedSize)
+            NotchGeometry.expandedRect(around: notch, size: room ?? expandedSize)
         } else {
             notch.insetBy(dx: ears ? -NotchGeometry.earWidth : 0, dy: 0)
         }

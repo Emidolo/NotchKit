@@ -11,10 +11,10 @@ struct HomeView: View {
     @State private var revealed = UserDefaults.standard.bool(forKey: "seenHome")
 
     var body: some View {
-        let actions = store.homeActions
-        HStack(spacing: 26) {
-            if showsMusic { NowPlaying(notch: notch).frame(width: 168, alignment: .leading).modifier(arrival(0)) }
-            VStack(alignment: .leading, spacing: 4) {
+        let actions = store.homeActions, scale = notch.homeScale
+        HStack(spacing: 20 * scale) {
+            if showsMusic { NowPlaying(notch: notch).frame(width: HomeRow.musicWidth * scale, alignment: .leading).modifier(arrival(0)) }
+            VStack(alignment: .leading, spacing: 3 * scale) {
                 ForEach(Array(actions.enumerated()), id: \.element.id) { index, widget in
                     HomeRow(widget: widget, notch: notch).modifier(arrival(index + 1))
                 }
@@ -26,7 +26,7 @@ struct HomeView: View {
                 }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 4 * scale)
         .task {
             guard !revealed else { return }
             revealed = true
@@ -67,23 +67,24 @@ private struct NowPlaying: View {
     @State private var line = ""
 
     var body: some View {
+        let scale = notch.homeScale
         Button { notch.show(.music) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Group {
                     if let artwork = music.artwork {
                         Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
                     } else {
-                        Image(systemName: "music.note").font(.system(size: 30)).foregroundStyle(.tertiary)
+                        Image(systemName: "music.note").font(.system(size: 24 * scale)).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.08))
                     }
                 }
-                .frame(width: 96, height: 96)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .padding(.bottom, 9)
-                Text(music.title).font(.system(size: 14, weight: .semibold))
-                Text(music.artist).font(.system(size: 12)).foregroundStyle(.secondary)
+                .frame(width: 76 * scale, height: 76 * scale)
+                .clipShape(RoundedRectangle(cornerRadius: 8 * scale, style: .continuous))
+                .padding(.bottom, 6 * scale)
+                Text(music.title).font(.system(size: 13 * scale, weight: .semibold))
+                Text(music.artist).font(.system(size: 11.5 * scale)).foregroundStyle(.secondary)
                 // A space keeps the layout still between lines.
-                Text(line.isEmpty ? " " : line).font(.system(size: 12)).foregroundStyle(.white.opacity(0.85)).padding(.top, 4)
+                Text(line.isEmpty ? " " : line).font(.system(size: 11.5 * scale)).foregroundStyle(.white.opacity(0.85)).padding(.top, 2 * scale)
                     .contentTransition(.opacity).animation(.smooth(duration: 0.3), value: line)
             }
             .lineLimit(1)
@@ -105,27 +106,35 @@ private struct NowPlaying: View {
     }
 }
 
-private struct HomeRow: View {
+struct HomeRow: View {
     let widget: Widget
     let notch: NotchController
     @State private var hovering = false
 
+    /// Sizes at scale 1.
+    static let musicWidth: CGFloat = 132, fontSize: CGFloat = 15
+    /// What is left for a row's text beside the song, the icon and the padding.
+    static func textWidth(home: CGFloat, scale: CGFloat) -> CGFloat {
+        home - 2 * (16 + 4 * scale) - (musicWidth + 20 + 2 * 10 + 20 + 10) * scale
+    }
+
     var body: some View {
+        let scale = notch.homeScale
         let highlighted = widget.id == Widget.youTube.id && YouTubeModel.shared.prompt != nil
         Button(action: act) {
-            HStack(spacing: 14) {
-                Image(systemName: widget.icon).font(.system(size: 16, weight: .medium)).frame(width: 22)
+            HStack(spacing: 10 * scale) {
+                Image(systemName: widget.icon).font(.system(size: 14 * scale, weight: .medium)).frame(width: 20 * scale)
                 if widget.id == Widget.limits.id {
-                    LimitsSummary()
+                    LimitsSummary(scale: scale)
                 } else {
-                    Text(HomeRow.phrase(widget)).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(HomeRow.phrase(widget)).font(.system(size: HomeRow.fontSize * scale, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 38)
+            .padding(.horizontal, 10 * scale)
+            .frame(height: 33 * scale)
             .foregroundStyle(highlighted ? .black : .white)
-            .background(highlighted ? Color.white : .white.opacity(hovering ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(highlighted ? Color.white : .white.opacity(hovering ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 10 * scale, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -171,20 +180,21 @@ private struct HomeRow: View {
 
 /// The limits themselves, no click needed: for each subscription, the window closest to running out.
 private struct LimitsSummary: View {
+    let scale: CGFloat
     private let model = LimitsModel.shared
 
     var body: some View {
         let known = [("Claude", model.claude.tightest), ("Codex", model.codex.tightest)].compactMap { name, limit in limit.map { (name, $0) } }
-        HStack(spacing: 18) {
+        HStack(spacing: 14 * scale) {
             if known.isEmpty {
                 Text(model.updated == nil ? "Checking your limits…" : "See your Claude and Codex limits")
-                    .font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                    .font(.system(size: HomeRow.fontSize * scale, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
             }
             ForEach(known, id: \.0) { name, limit in
-                HStack(spacing: 7) {
-                    Text(name).font(.system(size: 15, weight: .semibold))
-                    LimitBar(limit: limit).frame(width: 34)
-                    Text("\(Int(limit.used.rounded()))%").font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                HStack(spacing: 6 * scale) {
+                    Text(name).font(.system(size: 14 * scale, weight: .semibold))
+                    LimitBar(limit: limit).frame(width: 30 * scale)
+                    Text("\(Int(limit.used.rounded()))%").font(.system(size: 14 * scale, weight: .semibold)).monospacedDigit()
                 }
                 .fixedSize()
                 .help("\(limit.name)" + (limit.resets.isEmpty ? "" : ", resets \(limit.resets)"))

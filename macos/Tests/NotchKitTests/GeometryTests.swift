@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Testing
 @testable import NotchKit
@@ -50,4 +51,47 @@ private let screen = CGRect(x: 0, y: 0, width: 1920, height: 1243)
     #expect(NotchGeometry.tabSize(edge: .bottom, ears: false) == CGSize(width: 180, height: 7))
     #expect(NotchGeometry.tabSize(edge: .left, ears: false) == CGSize(width: 7, height: 180))
     #expect(NotchGeometry.tabSize(edge: .right, ears: true) == CGSize(width: 34, height: 120))
+}
+
+/// Name, size in points, and the height of the strip beside the notch (32 without one).
+private let screens: [(String, CGSize, CGFloat)] = [
+    ("MacBook Air 13, larger text", CGSize(width: 1280, height: 832), 32),
+    ("MacBook Air 13", CGSize(width: 1470, height: 956), 32),
+    ("MacBook Pro 14", CGSize(width: 1512, height: 982), 32),
+    ("MacBook Pro 16", CGSize(width: 1728, height: 1117), 32),
+    ("MacBook Air 15, more space", CGSize(width: 1920, height: 1243), 37),
+    ("Old projector", CGSize(width: 1024, height: 768), 32),
+    ("27-inch display", CGSize(width: 2560, height: 1440), 32),
+    ("4K at full size", CGSize(width: 3840, height: 2160), 32),
+    ("Portrait display", CGSize(width: 1080, height: 1920), 32),
+]
+
+@Test(arguments: screens) func homeSuitsTheScreen(_ name: String, _ screen: CGSize, _ strip: CGFloat) {
+    let home = NotchGeometry.homeSize(screen: screen, strip: strip)
+    #expect(home.width <= screen.width * 0.45, "\(name): takes too much of the width")
+    #expect(home.height <= screen.height * 0.27, "\(name): takes too much of the height")
+    // Four rows with their gaps, plus the padding around them.
+    let scale = NotchGeometry.homeScale(screen: screen)
+    #expect(strip + 24 + (4 * 33 + 3 * 3) * scale <= home.height, "\(name): four rows don't fit")
+    // A notch in the middle leaves room for the back button and the tools on either side.
+    #expect((home.width - 208) / 2 >= 120, "\(name): the strip is too narrow")
+}
+
+@Test(arguments: screens) func homeTextIsReadableAndFits(_ name: String, _ screen: CGSize, _ strip: CGFloat) {
+    let scale = NotchGeometry.homeScale(screen: screen)
+    let font = NSFont.systemFont(ofSize: HomeRow.fontSize * scale, weight: .semibold)
+    #expect(font.pointSize >= 13)
+    let room = HomeRow.textWidth(home: NotchGeometry.homeSize(screen: screen, strip: strip).width, scale: scale)
+    for phrase in ["Copy a YouTube link to download it", "Your Mac is staying awake", "Type out what you copied"] {
+        let width = (phrase as NSString).size(withAttributes: [.font: font]).width
+        #expect(width <= room, "\(name): “\(phrase)” needs \(width), has \(room)")
+    }
+}
+
+@Test(arguments: screens) func toolsFitTheScreen(_ name: String, _ screen: CGSize, _ strip: CGFloat) {
+    for height in [160.0, 220, 300] {
+        let tool = NotchGeometry.toolSize(screen: screen, strip: strip, chosenHeight: height)
+        #expect(tool.width >= NotchGeometry.toolWidth && tool.width <= screen.width * 0.55, "\(name)")
+        #expect(tool.height <= screen.height * 0.6, "\(name)")
+    }
 }

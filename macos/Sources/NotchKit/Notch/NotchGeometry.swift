@@ -2,9 +2,24 @@ import CoreGraphics
 
 /// Pure layout maths, kept free of AppKit so it can be tested.
 enum NotchGeometry {
-    static let expandedWidth: CGFloat = 600
-    /// The least the open panel needs: the tab strip and four rows of Home.
-    static let homeHeight: CGFloat = 240
+    /// How large Home is drawn: 1 on a 1920-point-wide screen, smaller on small ones and a little larger on big displays,
+    /// but never so small that its text drops under the system's 13 points.
+    static func homeScale(screen: CGSize) -> CGFloat {
+        min(max(min(screen.width / 1920, screen.height / 1200), 0.88), 1.15)
+    }
+
+    /// Home: the strip beside the notch, 24 points of padding, then four rows.
+    static func homeSize(screen: CGSize, strip: CGFloat) -> CGSize {
+        let scale = homeScale(screen: screen)
+        return CGSize(width: (520 * scale).rounded(), height: (strip + 24 + 144 * scale).rounded(.up))
+    }
+
+    /// The tools use standard controls, which don't scale, so they have a width they need.
+    static let toolWidth: CGFloat = 540
+    static func toolSize(screen: CGSize, strip: CGFloat, chosenHeight: CGFloat) -> CGSize {
+        let home = homeSize(screen: screen, strip: strip)
+        return CGSize(width: max(home.width, toolWidth), height: min(max(chosenHeight, home.height), screen.height * 0.6))
+    }
     /// Width of the strip added on each side of the collapsed notch while a widget shows an indicator.
     static let earWidth: CGFloat = 64
 
