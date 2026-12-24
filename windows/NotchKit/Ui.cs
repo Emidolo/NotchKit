@@ -13,6 +13,7 @@ namespace NotchKit;
 /// Segoe Fluent Icons / Segoe MDL2 Assets code points, which ship with Windows 10 and 11.
 static class G
 {
+    public const string Gauge = "\uEC4A", Refresh = "\uE72C";
     public const string Music = "", Play = "", Pause = "", Previous = "", Next = "",
         Convert = "", Download = "", Awake = "", Ask = "", Keyboard = "",
         Settings = "", Close = "", Add = "", Delete = "", Folder = "", Reveal = "",

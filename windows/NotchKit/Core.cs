@@ -399,3 +399,190 @@ public record PowerState(bool Awake, bool Display, bool Lid)
     public const string PipeName = "NotchKitService";
     public static readonly PowerState Off = new(false, false, false);
 }
+
+/// One usage window of a subscription. `Resets` is ready to show, or empty when there's nothing to reset.
+public record Limit(string Name, double Used, string Resets);
+
+/// `Outdated`: this version of the CLI can't be asked without spending tokens, so don't ask again.
+public record LimitsAnswer(List<Limit> Limits, string? Error = null, bool Outdated = false);
+
+public static class LimitsApi
+{
+    /// `/usage` is answered by Claude Code itself, without a model call. Hooks and MCP servers are left out: they would
+    /// only slow it down, and the hooks would report a Claude session that isn't one.
+    public static readonly string[] ClaudeArguments =
+        ["-p", "/usage", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--settings", "{\"disableAllHooks\":true}"];
+
+    /// Reads the "Current week (all models): 27% used · … · resets Dec 22, 5am (America/Mexico_City)" lines out of the
+    /// JSON result. null when the output isn't a result at all.
+    public static LimitsAnswer? Claude(string output)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(output);
+            // Turns mean a model answered, which costs usage.
+            if (doc.RootElement.TryGetProperty("num_turns", out var turns) && turns.GetInt32() > 0)
+                return new([], "Update Claude Code: this version can't report its limits.", true);
+            var text = doc.RootElement.GetProperty("result").GetString() ?? "";
+            var limits = Regex.Matches(text, @"^Current (session|week)(?: \((.+?)\))?: ([\d.]+)% used(?:.*?resets (.+?)(?: \([^)]*\))?)?\r?$", RegexOptions.Multiline)
+                .Select(m => new Limit(m.Groups[1].Value == "session" ? "Session" : m.Groups[2].Value is "" or "all models" ? "Week" : $"Week · {m.Groups[2].Value}",
+                                       double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), m.Groups[4].Value)).ToList();
+            // Without limits (signed out, API key) the first line says why.
+            return limits.Count > 0 ? new(limits) : new([], text.Split('\n')[0].Trim() is { Length: > 0 } line ? line : "Claude Code reported no limits.");
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// What `codex app-server` is sent, one JSON-RPC message per line.
+    public const string CodexRequest =
+        "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"notchkit\",\"title\":\"NotchKit\",\"version\":\"1\"}}}\n" +
+        "{\"method\":\"initialized\"}\n" +
+        "{\"id\":2,\"method\":\"account/rateLimits/read\"}\n";
+
+    /// null for every line that isn't the answer to the limits request.
+    public static LimitsAnswer? Codex(string line)
+    {
+        try
+        {
+            if (JsonNode.Parse(line) is not JsonObject message || message["id"] is not JsonValue id || !id.TryGetValue<int>(out var number) || number != 2) return null;
+            if (message["error"] is JsonNode error) return new([], error["message"]?.GetValue<string>() ?? "Codex couldn't read its limits.");
+            var result = message["result"];
+            var limits = new List<Limit>();
+            // One entry per metered model family; older versions send only `rateLimits`.
+            var entries = result?["rateLimitsByLimitId"] is JsonObject { Count: > 0 } all ? all.Select(p => p.Value) : [result?["rateLimits"]];
+            foreach (var entry in entries)
+                foreach (var key in new[] { "primary", "secondary" })
+                    if (entry?[key] is JsonObject window && window["usedPercent"] is JsonNode used)
+                    {
+                        var name = WindowName(window["windowDurationMins"]?.GetValue<long>());
+                        limits.Add(new(entry["limitName"]?.GetValue<string>() is string model ? $"{name} · {model}" : name, used.GetValue<double>(),
+                                       window["resetsAt"]?.GetValue<long>() is long at ? ResetTime(at) : ""));
+                    }
+            return limits.Count > 0 ? new(limits) : new([], "Codex reported no limits.");
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// Written like Claude's: "Dec 22, 5:30am", in local time.
+    static string ResetTime(long seconds)
+    {
+        var time = DateTimeOffset.FromUnixTimeSeconds(seconds).ToLocalTime();
+        return time.ToString("MMM d, h:mm", CultureInfo.InvariantCulture) + (time.Hour < 12 ? "am" : "pm");
+    }
+
+    static string WindowName(long? minutes) => minutes switch
+    {
+        300 => "Session",
+        10080 => "Week",
+        null => "Limit",
+        >= 1440 => $"{minutes / 1440} days",
+        >= 60 => $"{minutes / 60} hours",
+        _ => $"{minutes} minutes",
+    };
+}
+
+/// The two main colors of an album cover, for the glow behind the Music tab.
+public static class CoverColors
+{
+    /// `bgra`: four bytes a pixel. A cover without color (or no cover) gives grey.
+    public static ((byte R, byte G, byte B) First, (byte R, byte G, byte B) Second) Pick(byte[] bgra)
+    {
+        // Colorful pixels vote for one of 12 hues; the winner and the best one that isn't its neighbour are used.
+        var votes = new (double Weight, double R, double G, double B)[12];
+        for (var i = 0; i + 3 < bgra.Length; i += 4)
+        {
+            double b = bgra[i], g = bgra[i + 1], r = bgra[i + 2], max = Math.Max(r, Math.Max(g, b)), range = max - Math.Min(r, Math.Min(g, b));
+            if (max < 30 || range / max < 0.2) continue;
+            var hue = max == r ? (g - b) / range + 6 : max == g ? (b - r) / range + 2 : (r - g) / range + 4;
+            var weight = range / 255;
+            ref var vote = ref votes[(int)(hue * 2) % 12];
+            vote = (vote.Weight + weight, vote.R + r * weight, vote.G + g * weight, vote.B + b * weight);
+        }
+        var first = Enumerable.Range(0, 12).MaxBy(i => votes[i].Weight);
+        if (votes[first].Weight < bgra.Length / 4 * 0.01 || bgra.Length < 4) return ((150, 150, 150), (150, 150, 150));
+        var second = Enumerable.Range(0, 12).Where(i => Math.Min(Math.Abs(i - first), 12 - Math.Abs(i - first)) >= 2).MaxBy(i => votes[i].Weight);
+        if (votes[second].Weight < votes[first].Weight * 0.08) second = first;
+        return (Even(votes[first]), Even(votes[second]));
+    }
+
+    /// Every cover glows equally bright, and never so bright that white text is hard to read on it.
+    static (byte, byte, byte) Even((double Weight, double R, double G, double B) vote)
+    {
+        var scale = 170 / Math.Max(vote.R, Math.Max(vote.G, vote.B));
+        return ((byte)(vote.R * scale), (byte)(vote.G * scale), (byte)(vote.B * scale));
+    }
+}
+
+/// A line of a song and the second it is sung at; 0 for lyrics without timing.
+public record LyricLine(double Time, string Text);
+public record SongLyrics(List<LyricLine> Lines, bool Synced);
+
+/// Lyrics come from lrclib.net, a free database that needs no account.
+public static class Lyrics
+{
+    /// Titles carry extras the database doesn't have: "(Official Video)", "[Remix]", " - Remastered 2011".
+    /// A browser's title is often "Artist - Song", with a channel name for the artist.
+    public static string Query(string title, string artist)
+    {
+        var song = Regex.Replace(title, @"\s*[\(\[][^\)\]]*[\)\]]", "").Trim();
+        if (song.Length == 0) song = title.Trim();
+        song = Regex.Replace(song, @"\s+-\s+[^-]*\b(remaster(ed)?|version|edit|mono|stereo)\b.*$", "", RegexOptions.IgnoreCase);
+        return song.Contains(" - ") ? song : $"{song} {artist.Split(", ")[0].Replace(" - Topic", "")}".Trim();
+    }
+
+    public static Uri Url(string title, string artist) => new("https://lrclib.net/api/search?q=" + Uri.EscapeDataString(Query(title, artist)));
+
+    /// The best search result: timed before untimed, then the closest in length. null when there are none.
+    public static SongLyrics? Pick(string json, double? duration)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var best = doc.RootElement.EnumerateArray()
+                .Select(e => (Synced: Text(e, "syncedLyrics"), Plain: Text(e, "plainLyrics"),
+                              Off: duration is double d && e.TryGetProperty("duration", out var l) && l.ValueKind == JsonValueKind.Number ? Math.Abs(l.GetDouble() - d) : 0))
+                .Where(e => e.Synced != null || e.Plain != null)
+                // A version of another length has the right words at the wrong moments.
+                .Select(e => e with { Synced = e.Off <= 5 ? e.Synced : null, Plain = e.Plain ?? string.Join("\n", Parse(e.Synced!).Select(l => l.Text)) })
+                .OrderBy(e => e.Synced == null).ThenBy(e => e.Off).FirstOrDefault();
+            if (best.Synced != null && Parse(best.Synced) is { Count: > 0 } timed) return new(timed, true);
+            return best.Plain == null ? null : new(best.Plain.Split('\n').Select(l => new LyricLine(0, l.Trim())).ToList(), false);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    static string? Text(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
+
+    /// LRC: "[01:02.50] words", or several times for a repeated line. An empty line is an instrumental break.
+    public static List<LyricLine> Parse(string lrc)
+    {
+        var lines = new List<LyricLine>();
+        foreach (var line in lrc.Split('\n'))
+        {
+            var times = Regex.Matches(line, @"\[(\d+):(\d+(?:\.\d+)?)\]");
+            if (times.Count == 0) continue;
+            var text = line[(times[^1].Index + times[^1].Length)..].Trim();
+            foreach (Match time in times)
+                lines.Add(new(int.Parse(time.Groups[1].Value) * 60 + double.Parse(time.Groups[2].Value, CultureInfo.InvariantCulture), text.Length == 0 ? "♪" : text));
+        }
+        return lines.OrderBy(l => l.Time).ToList();
+    }
+
+    /// The line being sung at `position`; -1 before the first one.
+    public static int Index(IReadOnlyList<LyricLine> lines, double position)
+    {
+        var index = -1;
+        while (index + 1 < lines.Count && lines[index + 1].Time <= position) index++;
+        return index;
+    }
+}

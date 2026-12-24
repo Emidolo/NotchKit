@@ -13,14 +13,17 @@ namespace NotchKit;
 
 public sealed record ToolResult(int Status, string Output, string Error);
 
-/// External command-line tools (ffmpeg, yt-dlp, winget).
+/// External command-line tools (ffmpeg, yt-dlp, winget, claude, codex).
 static class Tool
 {
     /// winget puts the tools it installs here, and a running app's PATH doesn't pick that up until it restarts.
     static readonly string links = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links");
 
     static IEnumerable<string> SearchPath =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Append(links);
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Append(links)
+            // Where Claude Code's installer and npm put claude and codex, for when PATH doesn't have them yet.
+            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"))
+            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"));
 
     public static string? Find(string name)
     {
@@ -28,8 +31,9 @@ static class Tool
         {
             try
             {
-                var path = Path.Combine(directory.Trim('"'), name + ".exe");
-                if (File.Exists(path)) return path;
+                // npm installs its tools as .cmd files.
+                foreach (var extension in new[] { ".exe", ".cmd" })
+                    if (Path.Combine(directory.Trim('"'), name + extension) is var path && File.Exists(path)) return path;
             }
             catch (ArgumentException) { }   // a malformed PATH entry
         }
@@ -41,12 +45,13 @@ static class Tool
         (result.Error + "\n" + result.Output).Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0 && !l.All(c => "-\\|/ ".Contains(c))) ?? fallback;
 
     /// Runs a tool out of process. `onLine` gets each line of stdout as it arrives, on the caller's thread.
-    /// Cancelling kills the tool.
-    public static async Task<ToolResult> Run(string tool, IEnumerable<string> arguments, Action<string>? onLine = null, CancellationToken cancel = default)
+    /// Cancelling kills the tool. A tool that is a server gets `input` and stays up until `answered` accepts a line.
+    public static async Task<ToolResult> Run(string tool, IEnumerable<string> arguments, Action<string>? onLine = null, CancellationToken cancel = default,
+                                             string? input = null, Func<string, bool>? answered = null)
     {
         var info = new ProcessStartInfo(tool)
         {
-            UseShellExecute = false, CreateNoWindow = true,
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath(),
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
@@ -60,7 +65,12 @@ static class Tool
         using var process = new Process { StartInfo = info };
         try { process.Start(); }
         catch (Exception e) { return new(-1, "", e.Message); }
-        process.StandardInput.Close();
+        try
+        {
+            if (input != null) await process.StandardInput.WriteAsync(input);
+            if (answered == null) process.StandardInput.Close(); else await process.StandardInput.FlushAsync();
+        }
+        catch (IOException) { }   // it quit already; its stderr says why
         // Drained alongside stdout so a noisy tool can't fill the pipe and stall.
         var errors = process.StandardError.ReadToEndAsync();
         using var registration = cancel.Register(() => { try { process.Kill(true); } catch (InvalidOperationException) { } });
@@ -69,6 +79,7 @@ static class Tool
         {
             lines.Add(line);
             onLine?.Invoke(line);
+            if (answered?.Invoke(line) == true) process.StandardInput.Close();
         }
         await process.WaitForExitAsync();
         return new(process.ExitCode, string.Join("\n", lines), (await errors).Trim());

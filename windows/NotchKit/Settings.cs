@@ -208,6 +208,23 @@ sealed class SettingsWindow : Window
         var model = new TextBox { Text = AskModel.Shared.Model };
         model.TextChanged += (_, _) => AskModel.Shared.Model = model.Text;
 
+        var glow = Ui.Picker("Glow", v => MusicLook.Glow = v);
+        Ui.SetOptions(glow, [("From the cover", "cover"), ("One color", "color"), ("Off", "off")], MusicLook.Glow);
+        var swatch = new System.Windows.Shapes.Rectangle { Width = 16, Height = 16, RadiusX = 4, RadiusY = 4, Fill = new System.Windows.Media.SolidColorBrush(MusicLook.Parse(MusicLook.GlowColor)) };
+        var pick = Ui.TextButton("Choose color…", () =>
+        {
+            var old = MusicLook.Parse(MusicLook.GlowColor);
+            using var dialog = new System.Windows.Forms.ColorDialog { FullOpen = true, Color = System.Drawing.Color.FromArgb(old.R, old.G, old.B) };
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+            MusicLook.GlowColor = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
+            swatch.Fill = new System.Windows.Media.SolidColorBrush(MusicLook.Parse(MusicLook.GlowColor));
+            MusicLook.Glow = "color";
+            glow.SelectedIndex = 1;
+        });
+        var strength = Ui.Slider("Glow strength", 0.2, 1, MusicLook.GlowStrength, v => MusicLook.GlowStrength = v);
+        var size = Ui.Picker("Lyrics size", v => MusicLook.LyricsSize = double.Parse(v));
+        Ui.SetOptions(size, [("Small", "14"), ("Medium", "17"), ("Large", "21")], MusicLook.LyricsSize.ToString());
+
         return Ui.Column(0,
             Section("Notch",
                 delayLabel, delay,
@@ -224,6 +241,14 @@ sealed class SettingsWindow : Window
                 Labeled("Downloads", Ui.Row(6, Ui.TextButton("Choose…", () => { if (Startup.ChooseFolder(youTube.Directory) is string f) { youTube.Directory = f; ShowFolders(); } }), downloads))),
             Section("Clipboard",
                 Check("Offer a download when a YouTube link is copied", youTube.DetectClipboard, on => youTube.DetectClipboard = on)),
+            Section("Music",
+                Labeled("Glow", Ui.Row(8, glow, pick, swatch)),
+                Labeled("Glow strength", strength),
+                Check("Glow moves", MusicLook.GlowMoves, on => MusicLook.GlowMoves = on),
+                Check("Show lyrics", LyricsModel.Enabled, on => { LyricsModel.Enabled = on; Ui.Changed(); }),
+                Labeled("Lyrics size", size),
+                Check("Blur the lines that aren't being sung", MusicLook.BlurLyrics, on => MusicLook.BlurLyrics = on),
+                Note("Looks up the song that is playing, by title and artist, on lrclib.net while the Music tab is open.")),
             Section("Ask",
                 Labeled("OpenAI API key", key),
                 Labeled("Model", model),

@@ -33,9 +33,10 @@ sealed class Widget(string id, string title, string glyph, Func<FrameworkElement
     public static readonly Widget KeepAwake = new("keepAwake", "Keep Awake", G.Awake, () => new KeepAwakeView(), KeepAwakeView.Indicator);
     public static readonly Widget Ask = new("ask", "Ask", G.Ask, () => new AskView());
     public static readonly Widget Typer = new("typer", "Typer", G.Keyboard, () => new TyperView(), TyperView.Indicator);
+    public static readonly Widget Limits = new("limits", "Limits", G.Gauge, () => new LimitsView());
 
     /// Everything the app has, in default order. A new widget is added here.
-    public static readonly Widget[] Registry = [Music, Converter, YouTube, KeepAwake, Ask, Typer];
+    public static readonly Widget[] Registry = [Music, Converter, YouTube, KeepAwake, Ask, Typer, Limits];
 }
 
 /// Which widgets are switched on, and in what order.
@@ -120,6 +121,7 @@ sealed class NotchWindow : Window
     readonly TextBlock title = Ui.Label("NotchKit", 12, Ui.Secondary);
     readonly ContentControl body = new() { Margin = new Thickness(16, 4, 16, 14), Foreground = Brushes.White };
     readonly FrameworkElement allOff = Ui.EmptyHint(G.Grid, "Every widget is switched off", "Turn some back on in Settings.");
+    readonly GlowLayer glow = new();
     bool ears;
     string tabsShown = "";
     int hoverToken;
@@ -145,7 +147,7 @@ sealed class NotchWindow : Window
         DockPanel.SetDock(strip, Dock.Top);
         expanded.Children.Add(strip);
         expanded.Children.Add(body);
-        shape.Child = new Grid { Children = { indicators, expanded } };
+        shape.Child = new Grid { Children = { glow, indicators, expanded } };
         hit.Child = shape;
         Content = hit;
 
@@ -186,7 +188,7 @@ sealed class NotchWindow : Window
     public void Expand()
     {
         hoverToken++;
-        if (Expanded) return;
+        if (Expanded) { Render(); return; }   // --open may have picked another tab
         Expanded = true;
         if (!IsVisible) Show();
         Render();
@@ -266,6 +268,7 @@ sealed class NotchWindow : Window
         shape.BeginAnimation(HeightProperty, new DoubleAnimation(height, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
         expanded.Height = panelHeight;
         expanded.Visibility = Expanded ? Visibility.Visible : Visibility.Collapsed;
+        glow.Update(Expanded && body.Content == Widget.Music.View);
         indicators.Visibility = !Expanded && ears ? Visibility.Visible : Visibility.Collapsed;
         if (Expanded) expanded.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
     }
@@ -294,6 +297,7 @@ sealed class NotchWindow : Window
         title.Text = current?.Title ?? "NotchKit";
         var view = current?.View ?? allOff;
         if (body.Content != view) body.Content = view;
+        glow.Update(Expanded && current == Widget.Music);
 
         indicators.Children.Clear();
         foreach (var widget in widgets)

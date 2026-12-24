@@ -28,6 +28,11 @@ final class NotchController {
     private(set) var expanded = false
     /// Id of the widget on show. Falls back to the first visible one when empty or switched off.
     var selected = ""
+    /// The widget on show; nil when every one is switched off.
+    var current: Widget? {
+        let widgets = WidgetStore.shared.visible
+        return widgets.first { $0.id == selected } ?? widgets.first
+    }
     /// Height of the expanded panel, from Settings.
     var panelHeight = UserDefaults.standard.object(forKey: "panelHeight") as? Double ?? 160 {
         didSet {

@@ -60,6 +60,37 @@ Check(AskApi.Delta("data: [DONE]") == null && AskApi.Delta("") == null && AskApi
 Check(AskApi.ErrorMessage("{\"error\":{\"message\":\"Bad key\"}}", 401) == "Bad key"
       && AskApi.ErrorMessage("nope", 500) == "OpenAI answered with status 500", "error message");
 
+// Limits
+var claude = LimitsApi.Claude("""{"num_turns":0,"result":"You are currently using your subscription\n\nCurrent session: 4% used · 29m of 5h · resets Dec 21, 7pm (America/Mexico_City)\nCurrent week (all models): 27.5% used · resets Dec 22, 5am (America/Mexico_City)\nCurrent week (Fable): 0% used\n\n  64%  Start fresh"}""")!;
+Check(claude.Error == null && claude.Limits.SequenceEqual([new("Session", 4, "Dec 21, 7pm"), new("Week", 27.5, "Dec 22, 5am"), new("Week · Fable", 0, "")]), "claude limits");
+Check(LimitsApi.Claude("""{"num_turns":0,"result":"Not logged in\nmore"}""") is { Error: "Not logged in", Outdated: false }, "claude without limits says why");
+Check(LimitsApi.Claude("""{"num_turns":1,"result":"Current session: 4% used"}""") is { Outdated: true, Limits.Count: 0 }, "a claude that spends tokens is not asked again");
+Check(LimitsApi.Claude("") == null && LimitsApi.Claude("[]") == null, "not a claude result");
+var codex = LimitsApi.Codex("""{"id":2,"result":{"rateLimits":{},"rateLimitsByLimitId":{"codex":{"limitName":null,"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":null},"secondary":{"usedPercent":80,"windowDurationMins":10080,"resetsAt":1798489687}},"x":{"limitName":"Mini","primary":{"usedPercent":1,"windowDurationMins":120},"secondary":null}}}}""")!;
+Check(codex.Limits.Select(l => (l.Name, l.Used)).SequenceEqual([("Session", 12), ("Week", 80), ("2 hours · Mini", 1)])
+      && codex.Limits[0].Resets == "" && codex.Limits[1].Resets.StartsWith("Dec 2"), "codex limits");
+Check(LimitsApi.Codex("""{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":5,"windowDurationMins":300}}}}""")!.Limits.Count == 1, "codex limits, older shape");
+Check(LimitsApi.Codex("""{"id":1,"result":{}}""") == null && LimitsApi.Codex("""{"method":"x"}""") == null && LimitsApi.Codex("log") == null, "codex noise");
+Check(LimitsApi.Codex("""{"id":2,"error":{"code":1,"message":"Sign in"}}""")!.Error == "Sign in", "codex error");
+
+// Lyrics
+Check(Lyrics.Query("Song (feat. X) [Live]", "A, B") == "Song A" && Lyrics.Query("Song - Remastered 2011", "A") == "Song A"
+      && Lyrics.Query("A - Song (Official Video)", "AVEVO") == "A - Song" && Lyrics.Query("(What)", "A") == "(What) A", "lyrics query");
+var lines = Lyrics.Parse("[ar:x]\n[00:10.50] one\n[01:00.00][00:20] two\n[00:15.00]\n");
+Check(lines.SequenceEqual([new(10.5, "one"), new(15, "♪"), new(20, "two"), new(60, "two")]), "lrc lines");
+Check(Lyrics.Index(lines, 0) == -1 && Lyrics.Index(lines, 10.5) == 0 && Lyrics.Index(lines, 59) == 2 && Lyrics.Index(lines, 999) == 3, "current line");
+var found = """[{"duration":100,"plainLyrics":"p"},{"duration":130,"syncedLyrics":"[00:01.00] far"},{"duration":102,"syncedLyrics":"[00:01.00] near"}]""";
+Check(Lyrics.Pick(found, 100) is { Synced: true } near && near.Lines[0].Text == "near", "timed lyrics win when the length fits");
+Check(Lyrics.Pick(found, 131) is { Synced: true } far && far.Lines[0].Text == "far", "closest length");
+Check(Lyrics.Pick("""[{"duration":130,"syncedLyrics":"[00:01.00] far"}]""", 100) is { Synced: false } untimed && untimed.Lines[0].Text == "far", "wrong length loses its timing");
+Check(Lyrics.Pick("[]", 1) == null && Lyrics.Pick("""[{"instrumental":true,"plainLyrics":null}]""", null) == null && Lyrics.Pick("<html>", 1) == null, "no lyrics");
+
+// Cover colors
+byte[] Cover(params (byte B, byte G, byte R, int Count)[] parts) => parts.SelectMany(p => Enumerable.Repeat(new byte[] { p.B, p.G, p.R, 255 }, p.Count).SelectMany(x => x)).ToArray();
+Check(CoverColors.Pick(Cover((0, 0, 255, 60), (255, 0, 0, 30), (255, 255, 255, 200))) == ((170, 0, 0), (0, 0, 170)), "two main colors, white ignored");
+Check(CoverColors.Pick(Cover((0, 0, 100, 60))) == ((170, 0, 0), (170, 0, 0)), "one color is used twice");
+Check(CoverColors.Pick(Cover((255, 255, 255, 60), (0, 0, 0, 60))) == ((150, 150, 150), (150, 150, 150)) && CoverColors.Pick([]).First == (150, 150, 150), "no color gives grey");
+
 // Typer
 var keys = Typer.Keystrokes("a\r\nb\tc👍");
 Check(keys.SequenceEqual([((ushort)0, "a"), (Typer.Return, ""), ((ushort)0, "b"), (Typer.Tab, ""), ((ushort)0, "c"), ((ushort)0, "👍")]),
