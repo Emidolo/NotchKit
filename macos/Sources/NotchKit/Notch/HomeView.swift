@@ -59,50 +59,55 @@ private struct Arrival: ViewModifier {
     }
 }
 
-/// The cover, the song and the line being sung. Opens the Music widget.
+/// The cover and the song, which open the Music widget, and the controls you reach for most.
 private struct NowPlaying: View {
     let notch: NotchController
     private let music = MusicModel.shared
-    private let lyrics = LyricsModel.shared
-    @State private var line = ""
 
     var body: some View {
         let scale = notch.homeScale
-        Button { notch.show(.music) } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                Group {
-                    if let artwork = music.artwork {
-                        Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        Image(systemName: "music.note").font(.system(size: 24 * scale)).foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.08))
+        VStack(alignment: .leading, spacing: 2 * scale) {
+            Button { notch.show(.music) } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Group {
+                        if let artwork = music.artwork {
+                            Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+                        } else {
+                            Image(systemName: "music.note").font(.system(size: 24 * scale)).foregroundStyle(.tertiary)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.08))
+                        }
                     }
+                    .frame(width: 76 * scale, height: 76 * scale)
+                    .clipShape(RoundedRectangle(cornerRadius: 8 * scale, style: .continuous))
+                    .padding(.bottom, 5 * scale)
+                    Text(music.title).font(.system(size: 13 * scale, weight: .semibold))
+                    Text(music.artist).font(.system(size: 11.5 * scale)).foregroundStyle(.secondary)
                 }
-                .frame(width: 76 * scale, height: 76 * scale)
-                .clipShape(RoundedRectangle(cornerRadius: 8 * scale, style: .continuous))
-                .padding(.bottom, 6 * scale)
-                Text(music.title).font(.system(size: 13 * scale, weight: .semibold))
-                Text(music.artist).font(.system(size: 11.5 * scale)).foregroundStyle(.secondary)
-                // A space keeps the layout still between lines.
-                Text(line.isEmpty ? " " : line).font(.system(size: 11.5 * scale)).foregroundStyle(.white.opacity(0.85)).padding(.top, 2 * scale)
-                    .contentTransition(.opacity).animation(.smooth(duration: 0.3), value: line)
+                .lineLimit(1)
+                .contentShape(Rectangle())
             }
-            .lineLimit(1)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .help("Open Music")
+            .accessibilityLabel("Now playing: \(music.title), \(music.artist)")
+
+            HStack(spacing: 4 * scale) {
+                control("backward.fill", "Previous song", "previous track")
+                control(music.isPlaying ? "pause.fill" : "play.fill", music.isPlaying ? "Pause" : "Play", "playpause")
+                control("forward.fill", "Next song", "next track")
+            }
+            // Lines the first arrow up with the cover, whatever its button's padding.
+            .padding(.leading, -6 * scale)
+        }
+    }
+
+    private func control(_ icon: String, _ label: String, _ command: String) -> some View {
+        let scale = notch.homeScale
+        return Button { music.send(command) } label: {
+            Image(systemName: icon).font(.system(size: 14 * scale)).frame(width: 32 * scale, height: 25 * scale).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open Music")
-        .accessibilityLabel("Now playing: \(music.title), \(music.artist)")
-        .task(id: [music.title, music.artist]) {
-            line = ""
-            guard lyrics.enabled else { return }
-            await lyrics.load(title: music.title, artist: music.artist)
-            while !Task.isCancelled, let song = lyrics.current, song.synced {
-                let now = Lyrics.index(song.lines, at: music.position).map { song.lines[$0].text } ?? ""
-                if now != line { line = now }
-                try? await Task.sleep(for: .milliseconds(200))
-            }
-        }
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -114,7 +119,7 @@ struct HomeRow: View {
     static let fontSize: CGFloat = 15
     /// Everything in a line of Home but its two columns: the padding, the gap, and a row's icon and insets.
     private static func fixed(_ scale: CGFloat) -> CGFloat { 2 * (16 + 4 * scale) + (20 + 2 * 10 + 20 + 10) * scale }
-    /// The song gets what the longest sentence (262 points at scale 1) leaves, so more of the lyrics fits.
+    /// The song gets what the longest sentence (262 points at scale 1) leaves, so long titles fit.
     static func musicWidth(home: CGFloat, scale: CGFloat) -> CGFloat {
         min(max(home - fixed(scale) - 262 * scale, 116 * scale), 210 * scale)
     }
