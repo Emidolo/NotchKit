@@ -8,8 +8,10 @@ DMG = build/NotchKit-$(VERSION).dmg
 SIGN ?= -
 # A Developer ID signature needs the hardened runtime and a secure timestamp to be notarized.
 SIGN_FLAGS = $(if $(filter -,$(SIGN)),--timestamp=none,--options runtime --timestamp --entitlements Resources/NotchKit.entitlements)
-# One build per architecture, merged with lipo (multi-arch `swift build` needs Xcode's XCBuild).
-BINS = $(foreach a,$(ARCHS),.build/$(a)-apple-macosx/$(CONFIG)/NotchKit)
+# One build per architecture, merged with lipo (multi-arch `swift build` needs Xcode's XCBuild). Each has its own folder,
+# because newer Swift versions put every architecture's product in the same place; Swift is asked where that is.
+SWIFT_BUILD = swift build -c $(CONFIG) --arch $(1) --scratch-path .build/$(1)
+BINS = $(foreach a,$(ARCHS),"$$($(call SWIFT_BUILD,$(a)) --show-bin-path)/NotchKit")
 # Swift Testing ships outside the default search path when the CLT are the active toolchain. With Xcode active its own copy
 # is found, and mixing in the CLT's breaks the build.
 CLT_FW = /Library/Developer/CommandLineTools/Library/Developer/Frameworks
@@ -19,7 +21,7 @@ TEST_FLAGS = $(if $(findstring CommandLineTools,$(shell xcode-select -p)),-Xswif
 .PHONY: build test app run install dmg clean
 
 build:
-	for a in $(ARCHS); do swift build -c $(CONFIG) --arch $$a || exit 1; done
+	for a in $(ARCHS); do $(call SWIFT_BUILD,$$a) || exit 1; done
 
 test:
 	swift test $(TEST_FLAGS)
