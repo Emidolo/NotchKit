@@ -20,7 +20,7 @@ enum NotchMotion {
     var along: Animation {
         switch self {
         case .swell: .spring(response: 0.22, dampingFraction: 0.7)
-        case .open: .spring(response: 0.8, dampingFraction: 0.8)
+        case .open: .spring(response: 0.55, dampingFraction: 0.8)
         case .close: .spring(response: 0.36, dampingFraction: 1).delay(0.05)
         case .page: .smooth(duration: 0.25)
         }
@@ -29,7 +29,7 @@ enum NotchMotion {
     /// Into the screen: opening, it follows a moment later.
     var depth: Animation {
         switch self {
-        case .open: .spring(response: 0.86, dampingFraction: 0.8).delay(0.08)
+        case .open: .spring(response: 0.6, dampingFraction: 0.8).delay(0.08)
         case .close: .spring(response: 0.36, dampingFraction: 1).delay(0.03)
         default: along
         }
