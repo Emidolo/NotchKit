@@ -1,23 +1,30 @@
 # NotchKit
 
-A native macOS app that lives in the MacBook notch. Hover over the notch (or press ⌃⌥N) and it opens into a small panel of tools.
+A native macOS app that lives in the MacBook notch. Move up to the notch (or press ⌃⌥N) and it opens on Home: the song that is playing, and up to four things you can do right there. What changed in each version is in the [patch notes](../CHANGELOG.md).
 
-## Widgets
+## Home, tools and notices
 
-- **Music** — controls Spotify or Apple Music: artwork, title, previous / play-pause / next, and the player's volume. Lyrics follow the song when [LRCLIB](https://lrclib.net) has them: while the tab is open, the title and artist are sent there. The tab glows in the cover's colors. Settings → General → Music changes the glow (color, strength, movement) and the lyrics (size, blur), or switches either off.
-- **Converter** — drop files on the notch and pick a format.
+**Home** shows Now playing with previous, play-pause and next, beside up to four actions you choose in Settings → **In your notch**. They act on the spot when they can: Keep Awake switches on, Limits shows its bars. The grid at the top right is **All tools**, the gear is **Settings**, and the arrow at the top left goes back. The notch remembers the page you were on for 30 seconds, then opens on Home again.
+
+**Notices**: the closed notch says in one line when a song starts, a conversion or download finishes, the charger is plugged in, the battery reaches 20% and 10%, or headphones connect. It stays quiet over fullscreen apps, and Settings → **Notices** switches it off.
+
+The glass behind every page takes its colors from the song's cover (Settings → **Glow**).
+
+## Tools
+
+- **Music** — controls Spotify or Apple Music: artwork, title, previous / play-pause / next, and the player's volume. Lyrics follow the song when [LRCLIB](https://lrclib.net) has them: while the page is open, the title and artist are sent there. Settings → **Lyrics** switches them off.
+- **Converter** — drag files to the notch and drop them on a format to convert them right away, or anywhere else on it to set the options first.
   - Images: PNG, JPG, HEIC, WebP, TIFF, GIF, BMP, with a quality slider and an optional maximum size.
   - PDF: PDF → one PNG/JPG per page at a chosen DPI; images → one PDF; merge PDFs.
   - Video: MP4, MOV, MKV, WebM, GIF, and video → audio.
   - Audio: MP3, M4A, WAV, FLAC, OGG.
   - Output goes next to the original (or a folder you choose) and never replaces an existing file.
-- **YouTube** — copy a YouTube link anywhere and the notch offers "Video" or "Audio". Downloads queue up, show progress, and can be cancelled. Video is merged to MP4 at the quality you pick; audio is MP3 or M4A with thumbnail and metadata.
+- **YouTube** — copy a YouTube link anywhere and the notch opens with "Video" and "Audio" (Settings → **Copied links** switches that off). Downloads queue up, show progress, and can be cancelled. Video is merged to MP4 at the quality you pick; audio is MP3 or M4A with thumbnail and metadata.
 - **Wallpaper** — controls [MacWall](https://github.com/Emidolo/MacWall): current wallpaper, previous / next, pause, volume, and a strip of your library. MacWall stays a separate app.
 - **Keep Awake** — keeps the Mac awake until turned off, for a set time, or automatically: while chosen apps or processes run, while this app is converting or downloading, on AC power, with an external display, or while Claude Code is working. Stops on low battery. Optional closed-lid mode.
-
-- **Ask** — type a question, press Return, and the answer streams in. One question at a time, no chat history. Uses the OpenAI API with your own key (Settings → General → Ask), which is stored in the login keychain.
-- **Typer** — switch it on, copy text, click where it should go, and three seconds later it is typed there key by key (for fields that refuse paste). Esc stops it. The speed is adjustable.
-- **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when you open the tab, then every minute while it stays open.
+- **Ask** — type a question, press Return, and the answer streams in. One question at a time, no chat history. Uses the OpenAI API with your own key (the key button beside the question), which is stored in the login keychain.
+- **Typer** — switch it on, copy text, click where it should go, and three seconds later it is typed there key by key (for fields that refuse paste). Esc stops it. Three speeds.
+- **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when it comes on screen, on Home or on its own page, then every minute while it stays there.
 
 While the notch is closed, small indicators beside it show conversion and download progress, a keep-awake countdown, Claude Code's status, and a pause mark when you paused the wallpaper.
 
@@ -52,7 +59,7 @@ make dmg SIGN="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=your
 
 That signs the app with the hardened runtime (`Resources/NotchKit.entitlements`), signs the DMG, submits it for notarization and staples the ticket.
 
-Run `make install` before turning on **Launch at login**: macOS registers the copy that is running, and it should be the one in `/Applications`.
+Run `make install` before turning on **Open at login**: macOS registers the copy that is running, and it should be the one in `/Applications`.
 
 `NOTCHKIT_NETWORK_TESTS=1 make test` also runs the tests that download a short clip from YouTube.
 
@@ -80,7 +87,7 @@ Nothing else: no Screen Recording, no Full Disk Access. An ad hoc signed build (
 
 macOS only stays awake with the lid closed when it is on power with an external display attached. To stay awake with the lid closed and nothing attached, NotchKit can run `pmset -a disablesleep 1`, which needs root.
 
-**Settings → Keep Awake → Install Helper** asks for your password once and adds `/etc/sudoers.d/notchkit`, a single rule that lets your user run `pmset -a disablesleep 0` and `pmset -a disablesleep 1` without a password, and nothing else. **Remove Helper** deletes it.
+**Settings → Keep awake → Advanced → Install Helper** asks for your password once and adds `/etc/sudoers.d/notchkit`, a single rule that lets your user run `pmset -a disablesleep 0` and `pmset -a disablesleep 1` without a password, and nothing else. **Remove Helper** deletes it.
 
 A closed MacBook cannot cool itself well. Sleep is disabled only while closed-lid mode is on *and* something is keeping the Mac awake, and it is restored when keep-awake ends, on battery below the floor (never lower than 10%), when the Mac reports thermal pressure, when NotchKit quits, and at the next launch after a crash. Do not put it in a bag like this.
 
@@ -88,7 +95,7 @@ A closed MacBook cannot cool itself well. Sleep is disabled only while closed-li
 
 NotchKit can show "Claude is working… / Claude finished / Claude needs input" beside the notch, play a sound, and keep the Mac awake until a few minutes after Claude finishes.
 
-Install the hooks from **Settings → Keep Awake → Install Hooks**, or by hand:
+Switch on **Settings → Keep awake → Claude Code**, which asks before it adds the hooks, or do it by hand:
 
 ```bash
 python3 Scripts/claude-hooks.py install   # adds hooks to ~/.claude/settings.json
@@ -103,11 +110,15 @@ The Wallpaper widget needs MacWall with its `macwall://` URL scheme (in MacWall'
 
 ## Settings
 
-Menu bar icon → **Settings…**, or the gear in the open notch.
+The gear in the open notch, or menu bar icon → **Settings…**. Settings are pages of the notch, made of the same tiles as everything else: white is on.
 
-- **General** — hover delay, panel height, hide over fullscreen apps, the keyboard shortcut (click it and press a new one), launch at login, default folders, clipboard detection, the OpenAI key and model for Ask.
-- **Widgets** — switch widgets on and off and drag to reorder the tabs.
-- **Keep Awake** — the automatic rules, Claude Code, battery floor, closed-lid mode, recent sessions.
+- **In your notch** — Now playing, and which four actions Home offers, in the order you pick them.
+- **Keep awake** — when the Mac stays awake by itself. **Advanced** has the apps, processes, Claude Code's sound, closed-lid mode and recent sessions.
+- **Position** — the side of the screen the notch sits on.
+- **Shortcut** — click it and press new keys. Delete for none.
+- **Open at login**, **Lyrics**, **Glow**, **Copied links**, **Notices** — on or off.
+
+Folders and formats are chosen in the tool that uses them.
 
 On a Mac without a notch, the panel opens from the menu bar icon or the shortcut and drops down under the menu bar.
 
@@ -116,19 +127,19 @@ On a Mac without a notch, the panel opens from the menu bar icon or the shortcut
 ```
 Sources/NotchKit/
   App.swift            app delegate, menu bar icon
-  Notch/               the panel over the notch: geometry, window, hover/drop handling, view
+  Notch/               the notch: geometry, window, opening and closing, Home, tiles, file drops, notices
   Widgets/
     Widget.swift       the Widget type and WidgetStore.registry, the central list
     Music/ Converter/ YouTube/ Wallpaper/ KeepAwake/ Ask/ Typer/ Limits/     one folder per widget: view + view model
   Shared/              running external tools, the global shortcut, the clipboard check
-  Settings/            the Settings window
+  Settings/            the Settings pages
 Scripts/claude-hooks.py
 Tests/NotchKitTests/
 ```
 
 To add a widget: make a folder with its view and view model, declare `static let myWidget = Widget(id:title:icon:) { AnyView(MyView()) }` in an extension of `Widget`, and add it to `WidgetStore.registry`. Pass `indicator:` to show something beside the closed notch.
 
-It is built to sit idle: everything is driven by notifications except a few timers: the open Music tab (every 5 seconds) and Limits tab (every minute), the clipboard check (one integer compare a second, off when clipboard detection and Typer are both off) and the process list (every 10 seconds, only while a process rule is on).
+It is built to sit idle: everything is driven by notifications except a few timers: the song on screen (every 5 seconds), the limits on screen (every minute), the clipboard check (one integer compare a second, off when clipboard detection and Typer are both off) and the process list (every 10 seconds, only while a process rule is on).
 
 ## Known limits
 

@@ -1,0 +1,57 @@
+# Patch notes
+
+## 0.3.0: Unfinished business
+
+NotchKit stopped in October as a row of tabs behind the notch. It worked, and you had to already know what was in there. This version is about the first time you move up to the notch: you see what you can do from there, and you do it.
+
+**Before → now**
+
+| | 0.2.0 | 0.3.0 |
+|---|---|---|
+| Opening the notch | The last tab you used | Home: your song, and four things to do |
+| Converting a photo | Drop it, pick a format, press Convert | Drop it on the format |
+| Knowing a download is done | Open the notch and look | The notch tells you |
+| Settings | A separate window with tabs | Pages in the notch. White is on |
+
+### New on the Mac
+
+- **Home.** The song that is playing with its controls, beside up to four actions you pick. Each says what it does in plain words, and does it right there when it can. It sizes itself to your screen.
+- **A new opening.** The notch swells when you touch it, then opens like one piece of black glass, in 0.55 seconds. The cover of your song colors the glass, on every page.
+- **Drop on a format.** Drag a file up and the notch offers the formats that suit it. Let go on one and it is converted, next to the original, at its original size.
+- **Notices.** The closed notch tells you when a song starts, a file is ready, the charger is in, the battery is low or your headphones connect. Move up to a finished file's notice and it opens that tool. Quiet over fullscreen apps.
+- **All tools** on one page, a click away from anywhere.
+
+### New on Mac and Windows
+
+- **Limits.** How much of your Claude and Codex limits is left to use, and when they reset. NotchKit never sees your logins.
+- **Lyrics** that follow the song, when [LRCLIB](https://lrclib.net) has them.
+- **Glow** in the colors of the cover.
+
+### Better
+
+- Settings went from a window to a few pages of tiles inside the notch.
+- Copy a YouTube link and the notch opens on two large buttons, Video and Audio. Keep Awake, Typer and the Converter got the same tiles.
+- The notch can sit on any side of the screen (written in October, released now), and its corners are round on all of them.
+
+### Fixed
+
+- Opening a second copy of NotchKit no longer draws two notches. The newest one stays.
+- After choosing a file or a folder, the notch comes back to the page you were on.
+- Closing the notch while it was asking the player no longer forgets the song.
+- `make test` and `make app` work with current versions of Xcode and Swift.
+
+### Removed
+
+- The tabs.
+- The switches that turned tools off. Home shows only what you pick, and the rest waits in All tools.
+- The sliders for hover delay, panel height and the look of the glow and lyrics. Values you had set still apply.
+
+### Still unfinished
+
+- Home, notices and drop on a format are not on Windows yet.
+- The Mac app is not notarized, so macOS asks you to allow it the first time: System Settings → Privacy & Security → **Open Anyway**.
+- Notifications from your iPhone. We looked into it: Apple offers no way for an app to read them.
+
+## 0.2.0
+
+October 15, 2026. The Windows app, installers for both systems, Ask and Typer.

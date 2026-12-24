@@ -2,12 +2,14 @@
 
 A small panel of tools that lives at the top of the screen: hover over it (or press the shortcut) and it opens.
 
+**New in 0.3.0:** the notch opens on Home, speaks up when something happens, and converts what you drop on it. Read the [patch notes](CHANGELOG.md).
+
 | | Folder | Built with |
 |---|---|---|
 | macOS (in the MacBook notch) | [`macos/`](macos/README.md) | Swift, SwiftUI |
 | Windows (a notch drawn at the top centre) | [`windows/`](windows/README.md) | C#, WPF, .NET 10, plus a Windows service |
 
-The two are separate native apps with the same widgets and settings. They share no code; a change to one is ported to the other by hand.
+The two are separate native apps with the same tools. They share no code; a change to one is ported to the other by hand. Home, notices and the new Settings of 0.3.0 are on the Mac only for now.
 
 ## Download
 
@@ -19,7 +21,7 @@ The two are separate native apps with the same widgets and settings. They share 
 Push a version tag and [the release workflow](.github/workflows/release.yml) builds both installers on GitHub's machines and publishes them:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 | | Files in the release | Built locally with |
