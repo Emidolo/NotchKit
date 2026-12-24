@@ -48,10 +48,21 @@ final class NotchController {
             place(expanded: expanded)
         }
     }
-    var expandedSize: CGSize { size(of: current) }
-    private func size(of widget: Widget?) -> CGSize {
-        widget == nil ? NotchGeometry.homeSize(screen: screenFrame.size, strip: stripHeight)
-            : NotchGeometry.toolSize(screen: screenFrame.size, strip: stripHeight, chosenHeight: panelHeight)
+    /// The Settings page on show. Its name in `selected` starts with "settings-".
+    var settingsPage: SettingsPage? { Self.settingsPage(selected) }
+    private static func settingsPage(_ page: String) -> SettingsPage? {
+        page.hasPrefix("settings-") ? SettingsPage(rawValue: String(page.dropFirst(9))) : nil
+    }
+    var expandedSize: CGSize { size(of: selected) }
+    private func size(of page: String) -> CGSize {
+        let screen = screenFrame.size
+        // The one page that is a list, not tiles.
+        if Self.settingsPage(page) == .keepAwakeAdvanced {
+            return NotchGeometry.toolSize(screen: screen, strip: stripHeight, chosenHeight: stripHeight + 380)
+        }
+        return WidgetStore.shared.visible.contains { $0.id == page }
+            ? NotchGeometry.toolSize(screen: screen, strip: stripHeight, chosenHeight: panelHeight)
+            : NotchGeometry.homeSize(screen: screen, strip: stripHeight)
     }
     var homeScale: CGFloat { NotchGeometry.homeScale(screen: screenFrame.size) }
     /// Screen edge the notch sits on, from Settings.
@@ -111,11 +122,21 @@ final class NotchController {
     }
 
     /// Goes to a widget, or to Home with nil.
-    func show(_ widget: Widget?) { go(to: widget?.id ?? "", size: size(of: widget)) }
-    /// All tools is as large as Home.
-    func showAllTools() { go(to: Self.allTools, size: size(of: nil)) }
+    func show(_ widget: Widget?) { go(to: widget?.id ?? "") }
+    func showAllTools() { go(to: Self.allTools) }
+    func show(_ page: SettingsPage) { go(to: "settings-" + page.rawValue) }
 
-    private func go(to page: String, size next: CGSize) {
+    /// From a menu, with the cursor elsewhere.
+    func openSettings(_ page: SettingsPage = .main) {
+        show(page)
+        peek()
+    }
+
+    /// Lets a page hear the keyboard without a text field. Closing gives it back.
+    func takeKeys() { panel.makeKey() }
+
+    private func go(to page: String) {
+        let next = size(of: page)
         // Like opening: the window takes the larger of the two sizes while the shape moves between them.
         let now = expandedSize
         motion = .page
@@ -172,6 +193,8 @@ final class NotchController {
             try? await Task.sleep(for: NotchMotion.closed)
             guard !Task.isCancelled else { return }
             hasGlass = false
+            // Off the screen for an instant: the only way for the app underneath to get the keyboard back.
+            if panel.isKeyWindow { panel.orderOut(nil) }
             place(expanded: false)
         }
         // Coming straight back finds the widget you were in; later, the notch opens on Home again.

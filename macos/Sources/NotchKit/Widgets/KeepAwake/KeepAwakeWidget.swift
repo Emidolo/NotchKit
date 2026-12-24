@@ -96,7 +96,7 @@ struct KeepAwakeView: View {
             VStack(alignment: .trailing, spacing: 8) {
                 Toggle("Allow display sleep", isOn: $keepAwake.rules.allowDisplaySleep)
                     .help("Keep the system awake but let the screen turn off.")
-                Button("Rules…") { SettingsWindow.show(.keepAwake) }
+                Button("Rules…") { NotchController.shared.show(SettingsPage.keepAwake) }
                     .help("Automatic rules, closed-lid mode, Claude Code and the session log")
             }
         }
@@ -111,15 +111,6 @@ struct KeepAwakeView: View {
 }
 
 // MARK: - Rules
-
-extension KeepAwake {
-    /// How many of the automatic rules can act, for the row that leads to them.
-    var automaticSummary: String {
-        let on = [rules.whileBusy, rules.whileClaude && ClaudeHooks.shared.installed, rules.whileApps, rules.whileOnAC,
-                  rules.whileExternalDisplay, rules.whileProcesses].filter { $0 }.count
-        return on == 0 ? "Off" : "\(on) on"
-    }
-}
 
 /// The hooks that let Claude Code report to the notch, added and removed by the bundled Scripts/claude-hooks.py,
 /// the same script the README describes running by hand.
@@ -145,59 +136,70 @@ final class ClaudeHooks {
     }
 }
 
-/// The rules most people want.
+extension ClaudeHooks {
+    /// Changing another app's settings takes a clear yes.
+    func offer() async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Let Claude Code report to NotchKit?"
+        alert.informativeText = "This adds hooks to ~/.claude/settings.json and keeps a backup of the file next to it. New Claude Code sessions will use them."
+        alert.addButton(withTitle: "Add Hooks")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        let yes = alert.runModal() == .alertFirstButtonReturn
+        NotchController.shared.expand()
+        if yes { await run("install") }
+        return installed
+    }
+}
+
+/// When the Mac stays awake by itself.
 struct KeepAwakeSettings: View {
+    let notch: NotchController
     @Bindable private var keepAwake = KeepAwake.shared
     private let hooks = ClaudeHooks.shared
-    @State private var askingForHooks = false
 
     var body: some View {
-        Form {
-            Section("Stay awake") {
-                Toggle("While downloading or converting", isOn: $keepAwake.rules.whileBusy)
-                Toggle("While Claude Code is working", isOn: Binding(
-                    get: { keepAwake.rules.whileClaude && hooks.installed },
-                    set: { on in
-                        if on, !hooks.installed { askingForHooks = true } else { keepAwake.rules.whileClaude = on }
-                    }))
-                if let error = hooks.error { Text(error).font(.caption).foregroundStyle(.red) }
-                Toggle("While certain apps are open", isOn: $keepAwake.rules.whileApps)
-                if keepAwake.rules.whileApps {
-                    ForEach($keepAwake.rules.apps) { $app in
-                        ruleRow(Toggle(app.name, isOn: $app.enabled)) { keepAwake.rules.apps.removeAll { $0.id == app.id } }
-                    }
-                    Button("Add App…") { addApp() }
+        TileGrid(tiles: [
+            rule("Downloads", "arrow.down.circle", \.whileBusy, "Stays awake while NotchKit downloads or converts"),
+            Tile(title: "Claude Code", icon: "terminal", on: keepAwake.rules.whileClaude && hooks.installed, hint: "Stays awake while Claude Code is working") {
+                if keepAwake.rules.whileClaude || hooks.installed {
+                    keepAwake.rules.whileClaude = !(keepAwake.rules.whileClaude && hooks.installed)
                 }
-            }
-            Section("Battery") {
-                Toggle("Stop below \(keepAwake.rules.batteryFloor)%", isOn: $keepAwake.rules.batteryFloorEnabled)
-            }
-            Section {
-                PageLink(title: "Advanced", page: .keepAwakeAdvanced)
-            }
-        }
-        .formStyle(.grouped)
+                if !hooks.installed { Task { keepAwake.rules.whileClaude = await hooks.offer() } }
+            },
+            Tile(title: "Apps", icon: "macwindow", on: keepAwake.rules.whileApps, hint: "Stays awake while the apps you pick in Advanced are open") {
+                keepAwake.rules.whileApps.toggle()
+                if keepAwake.rules.whileApps, keepAwake.rules.apps.isEmpty {
+                    keepAwake.addApp()
+                    if keepAwake.rules.apps.isEmpty { keepAwake.rules.whileApps = false }
+                }
+            },
+            rule("Plugged in", "powerplug", \.whileOnAC, "Stays awake while the Mac is charging"),
+            rule("Display", "display", \.whileExternalDisplay, "Stays awake while an external display is connected"),
+            rule("Low battery", "battery.25percent", \.batteryFloorEnabled, "Lets it sleep below \(keepAwake.rules.batteryFloor)%, whatever else is on"),
+            rule("Screen off", "moon", \.allowDisplaySleep, "The Mac stays awake, but its screen can turn off"),
+            Tile(title: "Advanced", icon: "slider.horizontal.3", leads: true, hint: "Your apps, processes, closed lid and recent sessions") { notch.show(SettingsPage.keepAwakeAdvanced) },
+        ], scale: notch.homeScale, note: "When your Mac stays awake by itself", problem: hooks.error)
         .onAppear { hooks.check() }
-        .alert("Let Claude Code report to NotchKit?", isPresented: $askingForHooks) {
-            Button("Add Hooks") {
-                Task {
-                    await hooks.run("install")
-                    if hooks.installed { keepAwake.rules.whileClaude = true }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This adds hooks to ~/.claude/settings.json and keeps a backup of the file next to it. New Claude Code sessions will use them.")
-        }
     }
 
-    private func addApp() {
+    private func rule(_ title: String, _ icon: String, _ key: WritableKeyPath<KeepAwakeRules, Bool>, _ hint: String) -> Tile {
+        Tile(title: title, icon: icon, on: keepAwake.rules[keyPath: key], hint: hint) { keepAwake.rules[keyPath: key].toggle() }
+    }
+}
+
+extension KeepAwake {
+    func addApp() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier,
-              !keepAwake.rules.apps.contains(where: { $0.bundleID == bundleID }) else { return }
-        keepAwake.rules.apps.append(.init(bundleID: bundleID, name: url.deletingPathExtension().lastPathComponent))
+        NSApp.activate(ignoringOtherApps: true)
+        let ok = panel.runModal() == .OK
+        // The notch closes when the cursor leaves for the dialog.
+        NotchController.shared.expand()
+        guard ok, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier,
+              !rules.apps.contains(where: { $0.bundleID == bundleID }) else { return }
+        rules.apps.append(.init(bundleID: bundleID, name: url.deletingPathExtension().lastPathComponent))
     }
 }
 
@@ -219,8 +221,13 @@ struct KeepAwakeAdvancedSettings: View {
     var body: some View {
         Form {
             Section("Also stay awake") {
-                Toggle("While plugged in", isOn: $keepAwake.rules.whileOnAC)
-                Toggle("While an external display is connected", isOn: $keepAwake.rules.whileExternalDisplay)
+                Toggle("While certain apps are open", isOn: $keepAwake.rules.whileApps)
+                if keepAwake.rules.whileApps {
+                    ForEach($keepAwake.rules.apps) { $app in
+                        ruleRow(Toggle(app.name, isOn: $app.enabled)) { keepAwake.rules.apps.removeAll { $0.id == app.id } }
+                    }
+                    Button("Add App…") { keepAwake.addApp() }
+                }
                 Toggle("While certain processes are running", isOn: $keepAwake.rules.whileProcesses)
                 if keepAwake.rules.whileProcesses {
                     ForEach($keepAwake.rules.processes) { $process in
@@ -234,10 +241,6 @@ struct KeepAwakeAdvancedSettings: View {
                         newProcess = ""
                     }
                 }
-            }
-
-            Section("Display") {
-                Toggle("Let the screen turn off", isOn: $keepAwake.rules.allowDisplaySleep)
             }
 
             Section("Claude Code") {
@@ -284,6 +287,8 @@ struct KeepAwakeAdvancedSettings: View {
             }
         }
         .formStyle(.grouped)
+        // The glass is the background.
+        .scrollContentBackground(.hidden)
         .onAppear { hooks.check() }
     }
 }

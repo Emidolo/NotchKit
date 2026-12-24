@@ -8,8 +8,6 @@ final class Preferences {
     static let shared = Preferences()
     private static let defaults = UserDefaults.standard
 
-    /// The Settings page on show.
-    var page = SettingsPage.main
     /// Seconds the cursor must rest on the notch before it opens.
     var hoverDelay = defaults.double(forKey: "hoverDelay") {
         didSet { Preferences.defaults.set(hoverDelay, forKey: "hoverDelay") }
@@ -64,231 +62,165 @@ func chooseFolder(startingAt directory: URL? = nil) -> URL? {
     return panel.runModal() == .OK ? panel.url : nil
 }
 
-@MainActor
-enum SettingsWindow {
-    private static var window: NSWindow?
-
-    static func show(_ page: SettingsPage = .main) {
-        Preferences.shared.page = page
-        if window == nil {
-            let created = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-            created.title = "NotchKit Settings"
-            created.styleMask = [.titled, .closable]
-            created.isReleasedWhenClosed = false
-            // Opens on the Space you're in, including over a fullscreen app, instead of back on the desktop.
-            created.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-            created.center()
-            window = created
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
-    }
-}
-
-/// One short page, and a few more behind it.
+/// Settings are pages of the notch, made of the same tiles as everything else: white is on.
 enum SettingsPage: String {
-    case main, home, keepAwake, keepAwakeAdvanced
+    case main, home, position, keepAwake, keepAwakeAdvanced
 
     var title: String {
         switch self {
         case .main: "Settings"
         case .home: "In your notch"
-        case .keepAwake: "Keep Awake"
+        case .position: "Position"
+        case .keepAwake: "Keep awake"
         case .keepAwakeAdvanced: "Advanced"
         }
     }
     var parent: SettingsPage? {
         switch self {
         case .main: nil
-        case .home, .keepAwake: .main
+        case .home, .position, .keepAwake: .main
         case .keepAwakeAdvanced: .keepAwake
         }
     }
 }
 
 struct SettingsView: View {
-    private let preferences = Preferences.shared
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if let parent = preferences.page.parent {
-                HStack {
-                    Button { preferences.page = parent } label: {
-                        Label(parent.title, systemImage: "chevron.left").contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    .keyboardShortcut("[", modifiers: .command)
-                    .accessibilityLabel("Back to \(parent.title)")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(preferences.page.title).font(.headline)
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                }
-                .padding(.horizontal, 20).padding(.top, 14)
-            }
-            switch preferences.page {
-            case .main: MainSettings()
-            case .home: HomeSettings()
-            case .keepAwake: KeepAwakeSettings()
-            case .keepAwakeAdvanced: KeepAwakeAdvancedSettings()
-            }
-        }
-        .frame(width: 460, height: 560)
-    }
-}
-
-/// A row that leads to another page.
-struct PageLink: View {
-    let title: String
-    var detail = ""
     let page: SettingsPage
+    let notch: NotchController
 
     var body: some View {
-        Button { Preferences.shared.page = page } label: {
-            HStack(spacing: 6) {
-                Text(title)
-                Spacer()
-                Text(detail).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
+        switch page {
+        case .main: MainSettings(notch: notch)
+        case .home: HomeSettings(notch: notch)
+        case .position: PositionSettings(notch: notch)
+        case .keepAwake: KeepAwakeSettings(notch: notch)
+        case .keepAwakeAdvanced: KeepAwakeAdvancedSettings()
         }
-        .buttonStyle(.plain)
     }
 }
 
 private struct MainSettings: View {
-    @Bindable private var preferences = Preferences.shared
-    @Bindable private var notch = NotchController.shared
-    @Bindable private var youTube = YouTubeModel.shared
-    @Bindable private var lyrics = LyricsModel.shared
-    private let store = WidgetStore.shared
+    let notch: NotchController
+    private let preferences = Preferences.shared
+    private let recorder = ShortcutRecorder.shared
+    private let youTube = YouTubeModel.shared
+    private let lyrics = LyricsModel.shared
     private let look = MusicLook.shared
     /// The notch now stays quiet over fullscreen apps by itself. Whoever had hidden it completely can still bring it back.
     @State private var hadHidden = Preferences.shared.hideInFullscreen
 
     var body: some View {
-        Form {
-            Section {
-                PageLink(title: "In your notch", detail: "\(store.homeActions.count) of \(WidgetStore.homeLimit)", page: .home)
-                PageLink(title: "Keep awake automatically", detail: KeepAwake.shared.automaticSummary, page: .keepAwake)
-            }
+        TileGrid(tiles: tiles, scale: notch.homeScale, note: recorder.recording ? "Press the new keys. Delete for none, Esc to cancel" : "White is on",
+                 problem: problem)
+            .onDisappear { recorder.stop() }
+    }
 
-            Section("General") {
-                Toggle("Launch at login", isOn: Binding(get: { preferences.launchAtLogin }, set: { preferences.setLaunchAtLogin($0) }))
-                if let error = preferences.launchAtLoginError {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                } else if !Bundle.main.bundlePath.hasPrefix("/Applications/") {
-                    Text("Move NotchKit to Applications first, so your Mac can find it at login.").font(.caption).foregroundStyle(.secondary)
-                }
-                LabeledContent("Shortcut") { ShortcutRecorder() }
-                if preferences.shortcutEnabled, preferences.shortcutRefused {
-                    Text("macOS refused this shortcut. Another app is probably using it; record a different one.")
-                        .font(.caption).foregroundStyle(.red)
-                }
-                Picker("Position", selection: $notch.edge) {
-                    Text("Top").tag(NotchGeometry.Edge.top)
-                    Text("Bottom").tag(NotchGeometry.Edge.bottom)
-                    Text("Left").tag(NotchGeometry.Edge.left)
-                    Text("Right").tag(NotchGeometry.Edge.right)
-                }
-                if hadHidden { Toggle("Hide completely over fullscreen apps", isOn: $preferences.hideInFullscreen) }
-            }
+    private var problem: String? {
+        if recorder.recording { return nil }
+        if let error = preferences.launchAtLoginError { return error }
+        return preferences.shortcutEnabled && preferences.shortcutRefused ? "Another app is probably using that shortcut. Record a different one" : nil
+    }
 
-            Section("Music") {
-                Toggle(isOn: $lyrics.enabled) {
-                    Text("Lyrics")
-                    Text("Sends the title and artist to lrclib.net.")
-                }
-                Toggle("Glow", isOn: Binding(get: { look.glow != .off }, set: { look.glow = $0 ? .cover : .off }))
-            }
-
-            Section("Downloads") {
-                Toggle("Offer when I copy a YouTube link", isOn: $youTube.detectClipboard)
-                LabeledContent("Save to") {
-                    Button(youTube.directory.lastPathComponent) {
-                        if let url = chooseFolder(startingAt: youTube.directory) { youTube.directory = url }
-                    }
-                    .help(youTube.directory.path)
-                }
-            }
-        }
-        .formStyle(.grouped)
+    private var tiles: [Tile] {
+        let installed = Bundle.main.bundlePath.hasPrefix("/Applications/")
+        return [
+            Tile(title: "In your notch", icon: "rectangle.grid.1x2", leads: true, hint: "Choose what Home offers") { notch.show(SettingsPage.home) },
+            Tile(title: "Keep awake", icon: Widget.keepAwake.icon, leads: true, hint: "Choose when your Mac stays awake by itself") { notch.show(SettingsPage.keepAwake) },
+            Tile(title: "Position", icon: notch.edge.icon, leads: true, hint: "Choose the side of the screen") { notch.show(SettingsPage.position) },
+            Tile(title: "Shortcut", icon: "keyboard", symbols: recorder.recording ? "…" : preferences.shortcutEnabled ? preferences.shortcut.label : "None",
+                 on: recorder.recording ? true : nil, hint: "Opens the notch from anywhere. Click to change it") {
+                if recorder.recording { recorder.stop() } else { recorder.start() }
+            },
+            Tile(title: "Open at login", icon: "power", on: preferences.launchAtLogin,
+                 hint: installed ? "NotchKit is there when you turn on your Mac" : "Move NotchKit to Applications first, so your Mac can find it") {
+                preferences.setLaunchAtLogin(!preferences.launchAtLogin)
+            },
+            Tile(title: "Lyrics", icon: "quote.bubble", on: lyrics.enabled, hint: "Sends the title and artist to lrclib.net") { lyrics.enabled.toggle() },
+            Tile(title: "Glow", icon: "sparkle", on: look.glow != .off, hint: "Colors the glass with the song’s cover") { look.glow = look.glow == .off ? .cover : .off },
+            Tile(title: "Copied links", icon: "link", on: youTube.detectClipboard, hint: "Offers to download the YouTube links you copy") { youTube.detectClipboard.toggle() },
+        ] + (hadHidden ? [Tile(title: "Hide in fullscreen", icon: "arrow.up.left.and.arrow.down.right", on: preferences.hideInFullscreen,
+                               hint: "Hides it completely over fullscreen apps") { preferences.hideInFullscreen.toggle() }] : [])
     }
 }
 
-/// Click, then press the new combination. Delete turns the shortcut off, Esc cancels.
-private struct ShortcutRecorder: View {
-    private let preferences = Preferences.shared
-    @State private var monitor: Any?
+private struct PositionSettings: View {
+    let notch: NotchController
 
     var body: some View {
-        Button(monitor != nil ? "Press a shortcut…" : preferences.shortcutEnabled ? preferences.shortcut.label : "None") {
-            monitor == nil ? start() : stop()
-        }
-        .help("Click, then press the keys. Needs ⌘, ⌥ or ⌃. Delete turns it off, Esc cancels.")
-        .onDisappear(perform: stop)
-    }
-
-    private func start() {
-        // Only sees keys while this window has focus, and swallows them so they don't type anywhere.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            MainActor.assumeIsolated {
-                let shortcut = Shortcut(event: event)
-                if let shortcut {
-                    preferences.shortcut = shortcut
-                    preferences.shortcutEnabled = true
-                } else if event.keyCode == 51 {
-                    preferences.shortcutEnabled = false
-                }
-                if shortcut != nil || [51, 53].contains(event.keyCode) { stop() }
+        TileGrid(tiles: NotchGeometry.Edge.allCases.map { edge in
+            Tile(title: edge.rawValue.capitalized, icon: edge.icon, on: notch.edge == edge) {
+                notch.edge = edge
+                // It has moved out from under the cursor, so it closes by itself unless the cursor follows.
+                notch.peek()
             }
+        }, scale: notch.homeScale)
+    }
+}
+
+extension NotchGeometry.Edge {
+    var icon: String {
+        switch self {
+        case .top: "rectangle.topthird.inset.filled"
+        case .bottom: "rectangle.bottomthird.inset.filled"
+        case .left: "rectangle.leadingthird.inset.filled"
+        case .right: "rectangle.trailingthird.inset.filled"
+        }
+    }
+}
+
+/// Picks what Home offers; the numbers are the order, which is the order of picking. The rest stays in All tools.
+private struct HomeSettings: View {
+    let notch: NotchController
+    private let store = WidgetStore.shared
+
+    var body: some View {
+        let picked = store.homeActions.map(\.id), full = picked.count >= WidgetStore.homeLimit
+        TileGrid(tiles: [Tile(title: "Now playing", icon: Widget.music.icon, on: store.showsMusicOnHome, hint: "The song, beside the rest") {
+            store.setMusicOnHome(!store.showsMusicOnHome)
+        }] + WidgetStore.registry.filter { $0.id != Widget.music.id }.map { widget in
+            let place = picked.firstIndex(of: widget.id)
+            return Tile(title: widget.title, icon: widget.icon, on: place != nil, number: place.map { $0 + 1 }, enabled: place != nil || !full,
+                        hint: place == nil && full ? "Turn one off first" : widget.needs ?? "") { store.setOnHome(widget.id, place == nil) }
+        }, scale: notch.homeScale, note: "Up to \(WidgetStore.homeLimit), in the order you pick them")
+    }
+}
+
+/// Listens for the next key combination. Delete turns the shortcut off, Esc cancels.
+@MainActor @Observable
+final class ShortcutRecorder {
+    static let shared = ShortcutRecorder()
+    private(set) var recording = false
+    @ObservationIgnored private var monitor: Any?
+
+    func start() {
+        guard !recording else { return }
+        recording = true
+        NotchController.shared.takeKeys()
+        // Otherwise pressing the current shortcut again would close the notch.
+        _ = HotKey.set(nil)
+        // Only sees keys while the notch has the keyboard, and swallows them so they don't type anywhere.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated { ShortcutRecorder.shared.take(event) }
             return nil
         }
     }
 
-    private func stop() {
+    private func take(_ event: NSEvent) {
+        let preferences = Preferences.shared, shortcut = Shortcut(event: event)
+        if let shortcut {
+            preferences.shortcut = shortcut
+            preferences.shortcutEnabled = true
+        } else if event.keyCode == 51 {
+            preferences.shortcutEnabled = false
+        }
+        if shortcut != nil || [51, 53].contains(event.keyCode) { stop() }
+    }
+
+    func stop() {
+        guard recording else { return }
+        recording = false
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-    }
-}
-
-/// Picks and orders what Home offers. The rest stays in the notch's tools menu.
-private struct HomeSettings: View {
-    @Bindable private var store = WidgetStore.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: Binding(get: { store.showsMusicOnHome }, set: { store.setMusicOnHome($0) })) {
-                Label("Now playing", systemImage: Widget.music.icon).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .toggleStyle(.switch)
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-
-            List {
-                ForEach(store.actions) { widget in
-                    let on = store.isOnHome(widget.id)
-                    let full = !on && store.homeActions.count >= WidgetStore.homeLimit
-                    HStack(spacing: 10) {
-                        Image(systemName: widget.icon).frame(width: 22)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(widget.title)
-                            if let needs = widget.needs { Text(needs).font(.caption).foregroundStyle(.secondary) }
-                        }
-                        Spacer()
-                        Toggle(widget.title, isOn: Binding(get: { on }, set: { store.setOnHome(widget.id, $0) }))
-                            .labelsHidden().toggleStyle(.switch).disabled(full)
-                            .help(full ? "Turn one off first" : "")
-                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 34)
-                }
-                .onMove { store.moveActions(from: $0, to: $1) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            Text("Choose up to \(WidgetStore.homeLimit) and drag to order them. The others stay in the notch’s tools menu.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(20)
+        Preferences.shared.applyShortcut()
     }
 }

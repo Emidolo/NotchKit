@@ -42,9 +42,15 @@ private func key(_ characters: String, code: Int, _ flags: NSEvent.ModifierFlags
 }
 
 @Test func everySettingsPageLeadsBackToTheFirst() {
-    for page in [SettingsPage.home, .keepAwake, .keepAwakeAdvanced] {
+    for page in [SettingsPage.home, .position, .keepAwake, .keepAwakeAdvanced] {
         var step = page, hops = 0
         while let parent = step.parent, hops < 5 { step = parent; hops += 1 }
         #expect(step == .main)
     }
+}
+
+@Test func homeKeepsTheOrderOfPicking() {
+    let order = ["music", "youtube", "converter", "keepAwake", "ask"]
+    #expect(WidgetStore.placing("youtube", after: ["converter", "keepAwake"], in: order) == ["music", "converter", "keepAwake", "youtube", "ask"])
+    #expect(WidgetStore.placing("ask", after: [], in: order) == ["music", "ask", "youtube", "converter", "keepAwake"])
 }

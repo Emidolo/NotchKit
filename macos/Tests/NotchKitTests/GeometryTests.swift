@@ -136,9 +136,9 @@ private let screens: [(String, CGSize, CGFloat)] = [
     }
 }
 
-@Test func allToolsFillTwoRows() {
-    #expect(AllToolsView.rows(0).isEmpty)
-    #expect(AllToolsView.rows(1) == [0..<1])
-    #expect(AllToolsView.rows(8) == [0..<4, 4..<8])
-    #expect(AllToolsView.rows(9) == [0..<5, 5..<9])
+@Test func tilesFillTwoRows() {
+    #expect(TileGrid.rows(0).isEmpty)
+    #expect(TileGrid.rows(1) == [0..<1])
+    #expect(TileGrid.rows(8) == [0..<4, 4..<8])
+    #expect(TileGrid.rows(9) == [0..<5, 5..<9])
 }

@@ -111,8 +111,17 @@ final class WidgetStore {
             guard ids.count < WidgetStore.homeLimit else { return }
             ids.append(id)
             if !isEnabled(id) { setEnabled(id, true) }
+            // Home follows the general order, so the newest pick goes right after the others.
+            order = WidgetStore.placing(id, after: ids.dropLast(), in: order)
         }
         home = ids
+    }
+
+    nonisolated static func placing(_ id: String, after others: [String], in order: [String]) -> [String] {
+        var order = order.filter { $0 != id }
+        let last = order.lastIndex(where: others.contains)
+        order.insert(id, at: last.map { $0 + 1 } ?? min(1, order.count))
+        return order
     }
 
     func isEnabled(_ id: String) -> Bool { !disabled.contains(id) }
@@ -122,15 +131,6 @@ final class WidgetStore {
         if on { disabled.remove(id) } else { disabled.insert(id) }
         if id == Widget.voice.id, !on { VoiceModel.shared.setOn(false) }
         KeepAwake.shared.evaluate()
-    }
-
-    /// Everything Home can offer, picked or not.
-    var actions: [Widget] { all.filter { $0.id != Widget.music.id } }
-
-    func moveActions(from source: IndexSet, to destination: Int) {
-        var ids = actions.map(\.id)
-        ids.move(fromOffsets: source, toOffset: destination)
-        order = [Widget.music.id] + ids
     }
 
     private var musicOnHome = UserDefaults.standard.object(forKey: "musicOnHome") as? Bool ?? true {

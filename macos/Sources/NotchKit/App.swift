@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if arguments.contains("--launch-at-login") { Preferences.shared.setLaunchAtLogin(true) }
         if let flag = arguments.firstIndex(of: "--settings") {
-            SettingsWindow.show(arguments.dropFirst(flag + 1).first.flatMap(SettingsPage.init) ?? .main)
+            NotchController.shared.openSettings(arguments.dropFirst(flag + 1).first.flatMap(SettingsPage.init) ?? .main)
         }
     }
 
@@ -109,6 +109,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showSettings() {
-        SettingsWindow.show()
+        NotchController.shared.openSettings()
     }
 }
