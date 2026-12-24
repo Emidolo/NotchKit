@@ -27,6 +27,7 @@ struct TileGrid: View {
     /// nil leaves out the line under the tiles. Otherwise the hint of the tile under the cursor takes its place.
     var note: String? = nil
     var problem: String? = nil
+    var oneRow = false
     @State private var hovered: String?
 
     /// Two rows, the first one longer when the number is odd.
@@ -36,7 +37,7 @@ struct TileGrid: View {
     }
 
     var body: some View {
-        let rows = Self.rows(tiles.count), columns = rows.first?.count ?? 0
+        let rows = oneRow ? [0..<tiles.count] : Self.rows(tiles.count), columns = rows.first?.count ?? 0
         VStack(spacing: 8) {
             ForEach(rows, id: \.lowerBound) { row in
                 HStack(spacing: 8) {

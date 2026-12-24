@@ -127,7 +127,8 @@ private func assertionHeld() async -> Bool {
     keepAwake.turnOff()
     #expect(!keepAwake.isActive)
     #expect(await !assertionHeld())
-    #expect(keepAwake.log.count == sessions + 1)
+    // It keeps the last hundred, which running these tests often enough fills up.
+    #expect(keepAwake.log.count == min(sessions + 1, 100))
     #expect(keepAwake.log.first?.reason == "Turned on by you")
 
     // Claude: awake while working and through the grace period, not after the session ends.

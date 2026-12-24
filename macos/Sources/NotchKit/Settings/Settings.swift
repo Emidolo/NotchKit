@@ -18,6 +18,10 @@ final class Preferences {
             NotchController.shared.updateVisibility()
         }
     }
+    /// The closed notch says when something happens.
+    var notices = defaults.object(forKey: "notices") as? Bool ?? true {
+        didSet { Preferences.defaults.set(notices, forKey: "notices") }
+    }
     var shortcutEnabled = defaults.object(forKey: "shortcutEnabled") as? Bool ?? true {
         didSet {
             Preferences.defaults.set(shortcutEnabled, forKey: "shortcutEnabled")
@@ -103,7 +107,6 @@ private struct MainSettings: View {
     let notch: NotchController
     private let preferences = Preferences.shared
     private let recorder = ShortcutRecorder.shared
-    private let youTube = YouTubeModel.shared
     private let lyrics = LyricsModel.shared
     private let look = MusicLook.shared
     /// The notch now stays quiet over fullscreen apps by itself. Whoever had hidden it completely can still bring it back.
@@ -137,7 +140,7 @@ private struct MainSettings: View {
             },
             Tile(title: "Lyrics", icon: "quote.bubble", on: lyrics.enabled, hint: "Sends the title and artist to lrclib.net") { lyrics.enabled.toggle() },
             Tile(title: "Glow", icon: "sparkle", on: look.glow != .off, hint: "Colors the glass with the song’s cover") { look.glow = look.glow == .off ? .cover : .off },
-            Tile(title: "Copied links", icon: "link", on: youTube.detectClipboard, hint: "Offers to download the YouTube links you copy") { youTube.detectClipboard.toggle() },
+            Tile(title: "Notices", icon: "bell", on: preferences.notices, hint: "New songs, finished files, your battery and your headphones") { preferences.notices.toggle() },
         ] + (hadHidden ? [Tile(title: "Hide in fullscreen", icon: "arrow.up.left.and.arrow.down.right", on: preferences.hideInFullscreen,
                                hint: "Hides it completely over fullscreen apps") { preferences.hideInFullscreen.toggle() }] : [])
     }

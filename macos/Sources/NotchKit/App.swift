@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KeepAwake.shared.start()
         if VoiceModel.available, WidgetStore.shared.isEnabled(Widget.voice.id) { VoiceModel.shared.start() }
         Preferences.shared.applyShortcut()
+        Notices.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
 

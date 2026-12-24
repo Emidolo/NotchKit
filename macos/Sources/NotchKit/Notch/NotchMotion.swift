@@ -3,10 +3,14 @@ import SwiftUI
 /// How the notch moves. It swells as soon as the cursor touches it, stretches along the edge, then drops; black turns
 /// to glass on the way, and the content comes into focus piece by piece.
 enum NotchMotion {
-    case swell, open, close, page
+    case swell, open, close, page, notice
 
     /// How far the closed notch swells: at each end along its edge, and into the screen.
     static let swelling = CGSize(width: 10, height: 6)
+    /// The same curves, while the notch only says something.
+    static let noticeShoulder: CGFloat = 8
+    /// How long a notice stays.
+    static let noticed = Duration.seconds(3)
     /// Radius of the curves where the open notch meets the screen's edge.
     static let shoulder: CGFloat = 20
     /// Transparent room in the window for the spring to go past its target.
@@ -23,6 +27,7 @@ enum NotchMotion {
         case .open: .spring(response: 0.55, dampingFraction: 0.8)
         case .close: .spring(response: 0.36, dampingFraction: 1).delay(0.05)
         case .page: .smooth(duration: 0.25)
+        case .notice: .spring(response: 0.45, dampingFraction: 0.8)
         }
     }
 

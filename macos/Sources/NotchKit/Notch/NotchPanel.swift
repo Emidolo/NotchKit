@@ -34,6 +34,8 @@ final class NotchController {
     private(set) var entering = false
     /// From the moment it opens until it has finished closing.
     private(set) var hasGlass = false
+    /// What the closed notch is saying.
+    private(set) var notice: Notice?
     /// The page with every tool on it, where a widget's id would be in `selected`.
     static let allTools = "all-tools"
     var showsAllTools: Bool { selected == Self.allTools }
@@ -90,6 +92,7 @@ final class NotchController {
     /// The window's size during a change of page.
     @ObservationIgnored private var room: CGSize?
     @ObservationIgnored private var goHome: Task<Void, Never>?
+    @ObservationIgnored private var endNotice: Task<Void, Never>?
     @ObservationIgnored private var settle: Task<Void, Never>?
     @ObservationIgnored private var endDrag: Task<Void, Never>?
     @ObservationIgnored private var displayID: CGDirectDisplayID = 0
@@ -155,12 +158,18 @@ final class NotchController {
         goHome?.cancel()
         guard !expanded else { return }
         // Grow the window first so the animation has room; shrink it only once the collapse has finished.
+        // Coming over to a notice opens what it is about.
+        if let page = notice?.page { selected = page }
+        endNotice?.cancel()
         place(expanded: true)
         motion = .open
         touched = false
         hasGlass = true
         entering = true
-        withAnimation(.smooth(duration: 0.15)) { expanded = true }
+        withAnimation(.smooth(duration: 0.15)) {
+            expanded = true
+            notice = nil
+        }
         settle?.cancel()
         settle = Task {
             try? await Task.sleep(for: NotchMotion.entered)
@@ -189,6 +198,15 @@ final class NotchController {
         entering = false
         withAnimation(.smooth(duration: 0.18)) { expanded = false }
         settle?.cancel()
+        settleClosed()
+        // Coming straight back finds the widget you were in; later, the notch opens on Home again.
+        goHome = Task {
+            try? await Task.sleep(for: .seconds(30))
+            if !Task.isCancelled { selected = "" }
+        }
+    }
+
+    private func settleClosed() {
         settle = Task {
             try? await Task.sleep(for: NotchMotion.closed)
             guard !Task.isCancelled else { return }
@@ -197,11 +215,33 @@ final class NotchController {
             if panel.isKeyWindow { panel.orderOut(nil) }
             place(expanded: false)
         }
-        // Coming straight back finds the widget you were in; later, the notch opens on Home again.
-        goHome = Task {
-            try? await Task.sleep(for: .seconds(30))
-            if !Task.isCancelled { selected = "" }
+    }
+
+    /// Says something for a moment. Not while the notch is in use, nor over a fullscreen app.
+    // ponytail: a newer notice replaces the one on show; queue them if two worth reading ever come together.
+    func announce(_ notice: Notice) {
+        guard Preferences.shared.notices, !expanded, !touched, drag == nil, !overFullscreen else { return }
+        endNotice?.cancel()
+        settle?.cancel()
+        hasGlass = false
+        motion = .notice
+        withAnimation(.smooth(duration: 0.2)) { self.notice = notice }
+        place(expanded: false)
+        AccessibilityNotification.Announcement("\(notice.title), \(notice.detail)").post()
+        endNotice = Task {
+            try? await Task.sleep(for: NotchMotion.noticed)
+            guard !Task.isCancelled else { return }
+            motion = .close
+            withAnimation(.smooth(duration: 0.12)) { self.notice = nil }
+            settle?.cancel()
+            settleClosed()
         }
+    }
+
+    /// The closed notch, larger while it says something.
+    func closedSize(ears: Bool) -> CGSize {
+        let closed = collapsedSize(ears: ears)
+        return notice == nil ? closed : NotchGeometry.noticeSize(closed: closed, underCamera: !drawn && !notch.isEmpty)
     }
 
     /// Hover (or a drag) entered or left the notch. Opens after the hover delay, closes shortly after leaving.
@@ -267,16 +307,16 @@ final class NotchController {
     }
 
     private func place(expanded: Bool) {
-        let hidden = (!expanded && !drawn && notch.isEmpty)
+        let hidden = (!expanded && notice == nil && !drawn && notch.isEmpty)
             || (UserDefaults.standard.bool(forKey: "hideInFullscreen") && inFullscreen)
         guard !hidden else { return panel.orderOut(nil) }
         // Clicks go through the transparent room around the shape.
         let frame = if expanded {
             NotchGeometry.outset(openFrame, on: edge, along: NotchMotion.shoulder, depth: NotchMotion.overshoot)
         } else {
-            NotchGeometry.outset(drawn ? NotchGeometry.rect(on: edge, of: screenFrame, size: collapsedSize(ears: ears))
-                                    : notch.insetBy(dx: ears ? -NotchGeometry.earWidth : 0, dy: 0),
-                                 on: edge, along: NotchMotion.swelling.width, depth: NotchMotion.swelling.height)
+            NotchGeometry.outset(drawn ? NotchGeometry.rect(on: edge, of: screenFrame, size: closedSize(ears: ears))
+                                    : NotchGeometry.expandedRect(around: notch, size: closedSize(ears: ears)),
+                                 on: edge, along: NotchMotion.shoulder, depth: NotchMotion.overshoot)
         }
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()

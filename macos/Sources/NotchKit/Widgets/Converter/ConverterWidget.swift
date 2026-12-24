@@ -142,7 +142,17 @@ final class ConverterModel {
                 for item in batch where !Task.isCancelled { await convert(item, options) }
             }
             isRunning = false
+            if !Task.isCancelled { announce(batch) }
         }
+    }
+
+    private func announce(_ batch: [ConvertItem]) {
+        var outputs = Set<URL>(), failed = 0
+        for item in batch {
+            if case .done(let urls) = item.state { outputs.formUnion(urls) }
+            if case .failed = item.state { failed += 1 }
+        }
+        Notices.post(.converted(outputs, failed: failed))
     }
 
     /// One drop, one conversion: these files take the place of the list. While another batch is running they wait for it.

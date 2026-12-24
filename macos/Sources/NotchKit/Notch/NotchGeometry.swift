@@ -21,6 +21,13 @@ enum NotchGeometry {
         return CGSize(width: max(home.width, toolWidth), height: min(max(chosenHeight, home.height), screen.height * 0.6))
     }
 
+    /// The line a notice adds under the camera notch.
+    static let noticeHeight: CGFloat = 40
+    /// The closed notch while it says something: it drops one line below the camera, or is a pill where there is none.
+    static func noticeSize(closed: CGSize, underCamera: Bool) -> CGSize {
+        CGSize(width: max(320, underCamera ? closed.width : 0), height: noticeHeight + (underCamera ? closed.height : 0))
+    }
+
     /// Room for the sentence above the drop tiles.
     static let dropTitleHeight: CGFloat = 36
     /// Equal tiles filling the open panel under its strip and title, in the panel's coordinates (origin top-left).

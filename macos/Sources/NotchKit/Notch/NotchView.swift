@@ -21,7 +21,7 @@ struct NotchView: View {
         // ponytail: first indicator left of the notch, the rest share the right; widen the ears if that gets crowded.
         let indicators = WidgetStore.shared.visible.compactMap { $0.indicator?() }
         let ears = !indicators.isEmpty && !notch.overFullscreen && (notch.drawn || !notch.notch.isEmpty)
-        let closed = notch.collapsedSize(ears: ears), edge = notch.edge, open = notch.expanded
+        let closed = notch.closedSize(ears: ears), edge = notch.edge, open = notch.expanded
         let size = open ? notch.expandedSize : notch.touched ? swollen(closed) : closed
         let alignment: Alignment = switch edge {
         case .top: .top
@@ -29,7 +29,8 @@ struct NotchView: View {
         case .left: .leading
         case .right: .trailing
         }
-        let shape = NotchShape(edge: edge, radius: open ? 24 : 10, shoulder: open ? NotchMotion.shoulder : 0)
+        let shape = NotchShape(edge: edge, radius: open ? 24 : notch.notice == nil ? 10 : 18,
+                               shoulder: open ? NotchMotion.shoulder : notch.notice == nil ? 0 : NotchMotion.noticeShoulder)
         let ends: Edge.Set = edge.isHorizontal ? .horizontal : .vertical
         let along = reduceMotion ? nil : notch.motion.along, depth = reduceMotion ? nil : notch.motion.depth
         // Each side moves on its own spring; what is inside keeps its final size and is uncovered.
@@ -80,6 +81,10 @@ struct NotchView: View {
                 }
                 .frame(width: size.width, height: size.height)
                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
+        } else if let notice = notch.notice {
+            NoticeView(notice: notice)
+                .frame(width: closed.width, height: closed.height, alignment: .bottom)
+                .transition(.asymmetric(insertion: .opacity.animation(.smooth(duration: 0.25).delay(0.12)), removal: .opacity))
         } else if ears && notch.drawn {
             let stack = notch.edge.isHorizontal ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
             stack { ForEach(indicators.indices, id: \.self) { indicators[$0] } }

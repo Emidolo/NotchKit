@@ -149,7 +149,7 @@ final class YouTubeModel {
         guard let url = YouTube.link(in: text),
               url != prompt?.url, !downloads.contains(where: { $0.url == url }) else { return }
         offer(url)
-        NotchController.shared.selected = Widget.youTube.id
+        NotchController.shared.show(.youTube)
         NotchController.shared.peek()
     }
 
@@ -222,9 +222,13 @@ final class YouTubeModel {
         }
         if result.status == 0, let file = download.file {
             download.state = .done(file)
+            Notices.post(Notice(icon: "checkmark", title: "Downloaded", detail: download.title, page: Widget.youTube.id))
         } else {
             // Also reached after a cancel, when the item is already off the list.
             download.state = .failed(Tool.lastError(result, fallback: "Download failed"))
+            if downloads.contains(where: { $0 === download }) {
+                Notices.post(Notice(icon: "exclamationmark.triangle.fill", title: "Download failed", detail: download.title, page: Widget.youTube.id))
+            }
         }
     }
 
@@ -261,31 +265,29 @@ struct YouTubeView: View {
 
     var body: some View {
         let _ = ToolInstaller.shared.revision
-        if Tool.find("yt-dlp") == nil {
+        if let missing = ["yt-dlp", "ffmpeg"].first(where: { Tool.find($0) == nil }) {
             VStack(spacing: 6) {
-                EmptyHint(icon: "arrow.down.circle", title: "yt-dlp is needed", detail: "It does the downloading. NotchKit installs it with Homebrew.")
-                InstallButton(package: "yt-dlp")
+                EmptyHint(icon: "arrow.down.circle", title: "\(missing) is needed",
+                          detail: missing == "ffmpeg" ? "It joins the video and its audio. NotchKit installs it with Homebrew."
+                              : "It does the downloading. NotchKit installs it with Homebrew.")
+                InstallButton(package: missing)
             }
             .controlSize(.small)
+        } else if let prompt = model.prompt {
+            LinkOffer(prompt: prompt, model: model, scale: NotchController.shared.homeScale)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 toolbar
-                if Tool.find("ffmpeg") == nil {
-                    HStack(spacing: 6) {
-                        Text("ffmpeg is needed to join video and audio.").font(.caption).foregroundStyle(.orange)
-                        InstallButton(package: "ffmpeg")
-                    }
-                } else if let status = model.status {
+                if let status = model.status {
                     Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(status)
                 }
-                if model.prompt == nil && model.downloads.isEmpty {
+                if model.downloads.isEmpty {
                     Text(model.detectClipboard ? "Copy a YouTube link anywhere and it appears here." : "Paste a YouTube link above.")
                         .font(.callout).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         VStack(spacing: 4) {
-                            if let prompt = model.prompt { promptCard(prompt) }
                             ForEach(model.downloads) { DownloadRow(download: $0, model: model) }
                         }
                     }
@@ -320,28 +322,39 @@ struct YouTubeView: View {
             .accessibilityLabel("Download options")
         }
     }
+}
 
-    private func promptCard(_ prompt: YouTubeModel.Prompt) -> some View {
-        HStack(spacing: 8) {
-            AsyncImage(url: prompt.thumbnail) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Color.white.opacity(0.08) }
-                .frame(width: 64, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(prompt.title ?? prompt.url.absoluteString).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Text(prompt.error ?? prompt.duration ?? "Looking up…")
-                    .font(.caption).foregroundStyle(prompt.error == nil ? Color.secondary : Color.red).lineLimit(1)
-                    .help(prompt.error ?? "")
+/// A copied link asks one thing: video or audio.
+private struct LinkOffer: View {
+    let prompt: YouTubeModel.Prompt
+    let model: YouTubeModel
+    let scale: CGFloat
+
+    var body: some View {
+        HStack(spacing: 20 * scale) {
+            VStack(alignment: .leading, spacing: 2 * scale) {
+                AsyncImage(url: prompt.thumbnail) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Color.white.opacity(0.08) }
+                    .frame(width: 142 * scale, height: 80 * scale)
+                    .clipShape(RoundedRectangle(cornerRadius: 8 * scale, style: .continuous))
+                    .padding(.bottom, 4 * scale)
+                    .accessibilityHidden(true)
+                Text(prompt.title ?? "YouTube link").font(.system(size: 13 * scale, weight: .semibold)).lineLimit(2)
+                Text(prompt.error ?? prompt.duration ?? "Looking it up…").font(.system(size: 11.5 * scale)).lineLimit(1)
+                    .foregroundStyle(prompt.error == nil ? .white.opacity(0.65) : .orange).help(prompt.error ?? "")
             }
-            Spacer(minLength: 4)
-            Button("Video") { model.download(.video(quality: model.quality)) }
-                .help("Download video (\(model.quality == "best" ? "best quality" : model.quality + "p"), MP4)")
-            Button("Audio") { model.download(.audio(format: model.audioFormat)) }
-                .help("Download audio only (\(model.audioFormat.uppercased()))")
-            iconButton("xmark", "Dismiss") { model.dismissPrompt() }
+            .frame(width: 190 * scale, alignment: .leading)
+            VStack(spacing: 8) {
+                TileGrid(tiles: [
+                    Tile(title: model.quality == "best" ? "Video" : "Video, \(model.quality)p", icon: "film") { model.download(.video(quality: model.quality)) },
+                    Tile(title: "Audio, \(model.audioFormat.uppercased())", icon: "waveform") { model.download(.audio(format: model.audioFormat)) },
+                ], scale: scale, oneRow: true)
+                Button("Not now") {
+                    model.dismissPrompt()
+                    NotchController.shared.show(nil)
+                }
+                .buttonStyle(.plain).font(.system(size: 11.5 * scale)).foregroundStyle(.white.opacity(0.65)).frame(height: 14 * scale)
+            }
         }
-        .padding(6)
-        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

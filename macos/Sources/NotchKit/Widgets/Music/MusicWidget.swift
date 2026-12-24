@@ -101,6 +101,8 @@ final class MusicModel {
     var position: Double { asked.position + (isPlaying ? -asked.at.timeIntervalSinceNow : 0) }
 
     @ObservationIgnored private var artworkURL = ""
+    /// The last song heard, so pausing and resuming isn't news.
+    @ObservationIgnored private var heard = ""
     @ObservationIgnored private var volumeTask: Task<Void, Never>?
 
     private init() {
@@ -135,6 +137,10 @@ final class MusicModel {
         asked = (lines.count > 4 ? (Double(lines[4]) ?? 0) / 1000 : 0, Date())
         let length = lines.count > 5 ? (Double(lines[5]) ?? 0) / 1000 : 0
         duration = length > 0 ? length : nil
+        if isPlaying, !title.isEmpty, heard != title + artist {
+            heard = title + artist
+            if WidgetStore.shared.isEnabled(Widget.music.id) { Notices.post(.song(title, by: artist)) }
+        }
 
         if player == .music {
             artworkURL = ""
