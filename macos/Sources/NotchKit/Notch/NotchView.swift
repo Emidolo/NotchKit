@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotchView: View {
     let notch: NotchController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Light caught on the glass edge, fading out before the screen's own edge.
     private var rim: LinearGradient {
@@ -20,59 +21,78 @@ struct NotchView: View {
         // ponytail: first indicator left of the notch, the rest share the right; widen the ears if that gets crowded.
         let indicators = WidgetStore.shared.visible.compactMap { $0.indicator?() }
         let ears = !indicators.isEmpty && !notch.overFullscreen && (notch.drawn || !notch.notch.isEmpty)
-        let size = notch.expanded ? notch.expandedSize : notch.collapsedSize(ears: ears)
-        let radius: CGFloat = notch.expanded ? 24 : min(10, min(size.width, size.height) / 2)
-        // Corners round on the side facing into the screen.
-        let edge = notch.edge
-        let r = { (sides: [NotchGeometry.Edge]) in sides.contains(edge) ? 0 : radius }
+        let closed = notch.collapsedSize(ears: ears), edge = notch.edge, open = notch.expanded
+        let size = open ? notch.expandedSize : notch.touched ? swollen(closed) : closed
         let alignment: Alignment = switch edge {
         case .top: .top
         case .bottom: .bottom
         case .left: .leading
         case .right: .trailing
         }
-        let shape = UnevenRoundedRectangle(topLeadingRadius: r([.top, .left]), bottomLeadingRadius: r([.bottom, .left]),
-                                           bottomTrailingRadius: r([.bottom, .right]), topTrailingRadius: r([.top, .right]), style: .continuous)
-        ZStack(alignment: .top) {
-            // Closed, it is as black as the camera notch it hides behind; open, it turns to glass.
-            ZStack {
-                if notch.expanded {
-                    GlassBackground(strip: notch.edge == .top ? notch.stripHeight : 0, tinted: glows)
-                }
-                Color.black.opacity(notch.expanded ? 0 : 1)
-            }
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(rim, lineWidth: 1).opacity(notch.expanded ? 1 : 0) }
-            if notch.expanded {
-                ExpandedView(notch: notch)
-                    .opacity(notch.drag == nil ? 1 : 0)
-                    .overlay(alignment: .topLeading) {
-                        if let drag = notch.drag { DropTiles(drag: drag, size: size, strip: notch.stripHeight) }
+        let shape = NotchShape(edge: edge, radius: open ? 24 : 10, shoulder: open ? NotchMotion.shoulder : 0)
+        let ends: Edge.Set = edge.isHorizontal ? .horizontal : .vertical
+        let along = reduceMotion ? nil : notch.motion.along, depth = reduceMotion ? nil : notch.motion.depth
+        // Each side moves on its own spring; what is inside keeps its final size and is uncovered.
+        Color.clear
+            .modifier(Side(axis: .horizontal, length: size.width)).animation(edge.isHorizontal ? along : depth, value: size.width)
+            .modifier(Side(axis: .vertical, length: size.height)).animation(edge.isHorizontal ? depth : along, value: size.height)
+            .overlay {
+                // Closed, it is as black as the camera notch it hides behind; open, it turns to glass.
+                ZStack {
+                    if notch.hasGlass {
+                        GlassBackground(strip: edge == .top ? notch.stripHeight : 0, tinted: glows).transition(.identity)
                     }
-                    .transition(.opacity)
-            } else if ears && notch.drawn {
-                let stack = edge.isHorizontal ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
-                stack { ForEach(indicators.indices, id: \.self) { indicators[$0] } }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if ears {
-                HStack(spacing: 6) {
-                    indicators[0]
-                    Spacer(minLength: notch.notch.width)
-                    ForEach(indicators.indices.dropFirst(), id: \.self) { indicators[$0] }
+                    Color.black.animation(reduceMotion ? .easeOut(duration: 0.2) : notch.motion.glass) { $0.opacity(open ? 0 : 1) }
                 }
-                .padding(.horizontal, 11)
-                .frame(height: notch.notch.height)
+                .padding(ends, -NotchMotion.shoulder)
             }
+            .overlay(alignment: alignment) { inside(indicators: indicators, ears: ears, closed: closed) }
+            .padding(ends, NotchMotion.shoulder)
+            .animation(along) {
+                $0.overlay { shape.stroke(rim, lineWidth: 2).opacity(open ? 1 : 0) }.clipShape(shape)
+            }
+            .padding(ends, -NotchMotion.shoulder)
+            // Where the notch is headed, not where the spring has got to, is what the cursor and drops land on.
+            .frame(width: size.width, height: size.height, alignment: alignment)
+            .contentShape(Rectangle())
+            .onHover { notch.hover($0) }
+            .onTapGesture { notch.expand() }
+            .onDrop(of: [.fileURL], delegate: FileDropDelegate(notch: notch))
+            .onChange(of: ears, initial: true) { notch.setEars($1) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .ignoresSafeArea()
+            .preferredColorScheme(.dark)
+    }
+
+    private func swollen(_ size: CGSize) -> CGSize {
+        let ends = 2 * NotchMotion.swelling.width, depth = NotchMotion.swelling.height
+        return notch.edge.isHorizontal ? CGSize(width: size.width + ends, height: size.height + depth)
+            : CGSize(width: size.width + depth, height: size.height + ends)
+    }
+
+    @ViewBuilder private func inside(indicators: [AnyView], ears: Bool, closed: CGSize) -> some View {
+        if notch.expanded {
+            let size = notch.expandedSize
+            ExpandedView(notch: notch)
+                .opacity(notch.drag == nil ? 1 : 0)
+                .overlay(alignment: .topLeading) {
+                    if let drag = notch.drag { DropTiles(drag: drag, size: size, strip: notch.stripHeight).focuses(0, in: notch) }
+                }
+                .frame(width: size.width, height: size.height)
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
+        } else if ears && notch.drawn {
+            let stack = notch.edge.isHorizontal ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+            stack { ForEach(indicators.indices, id: \.self) { indicators[$0] } }
+                .frame(width: closed.width, height: closed.height)
+        } else if ears {
+            HStack(spacing: 6) {
+                indicators[0]
+                Spacer(minLength: notch.notch.width)
+                ForEach(indicators.indices.dropFirst(), id: \.self) { indicators[$0] }
+            }
+            .padding(.horizontal, 11)
+            .frame(width: closed.width, height: closed.height)
         }
-        .frame(width: size.width, height: size.height)
-        .contentShape(Rectangle())
-        .onHover { notch.hover($0) }
-        .onTapGesture { notch.expand() }
-        .onDrop(of: [.fileURL], delegate: FileDropDelegate(notch: notch))
-        .onChange(of: ears, initial: true) { notch.setEars($1) }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-        .ignoresSafeArea()
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -114,9 +134,11 @@ private struct ExpandedView: View {
             }
             .frame(height: notch.stripHeight)
             .padding(.horizontal, 18)
+            .focuses(0, in: notch)
 
             Group {
-                if let current { current.view() } else { HomeView(notch: notch) }
+                // No blur here: the tools have AppKit controls in them.
+                if let current { current.view().focuses(1, in: notch, blurred: false) } else { HomeView(notch: notch) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding([.horizontal, .bottom], 16)

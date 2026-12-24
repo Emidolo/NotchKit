@@ -107,3 +107,31 @@ private let screens: [(String, CGSize, CGFloat)] = [
         #expect(zip(tiles, tiles.dropFirst()).allSatisfy { $0.maxX < $1.minX })
     }
 }
+
+@Test func windowRoomNeverCrossesTheScreenEdge() {
+    let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    for edge in NotchGeometry.Edge.allCases {
+        let shape = NotchGeometry.rect(on: edge, of: screen, size: CGSize(width: 300, height: 200))
+        let window = NotchGeometry.outset(shape, on: edge, along: 20, depth: 10)
+        #expect(window.contains(shape) && screen.contains(window))
+        #expect(edge.isHorizontal ? window.size == CGSize(width: 340, height: 210) : window.size == CGSize(width: 310, height: 240))
+    }
+}
+
+@Test func notchShapeMeetsItsEdge() {
+    let room = NotchMotion.shoulder
+    for edge in NotchGeometry.Edge.allCases {
+        let rect = edge.isHorizontal ? CGRect(x: 0, y: 0, width: 340, height: 200) : CGRect(x: 0, y: 0, width: 200, height: 340)
+        // Open, it widens into the edge and fills the room at its ends; closed, it leaves that room empty.
+        #expect(NotchShape(edge: edge, radius: 24, shoulder: room).path(in: rect).boundingRect == rect)
+        #expect(NotchShape(edge: edge, radius: 10, shoulder: 0).path(in: rect).boundingRect
+            == rect.insetBy(dx: edge.isHorizontal ? room : 0, dy: edge.isHorizontal ? 0 : room))
+        let far: CGPoint = switch edge {
+        case .top: CGPoint(x: 1, y: 199)
+        case .bottom: CGPoint(x: 1, y: 1)
+        case .left: CGPoint(x: 199, y: 1)
+        case .right: CGPoint(x: 1, y: 1)
+        }
+        #expect(!NotchShape(edge: edge, radius: 24, shoulder: room).path(in: rect).contains(far))
+    }
+}

@@ -67,6 +67,16 @@ enum NotchGeometry {
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 
+    /// `rect` grown at both ends along `edge` and into the screen, never past the edge itself.
+    static func outset(_ rect: CGRect, on edge: Edge, along: CGFloat, depth: CGFloat) -> CGRect {
+        switch edge {
+        case .top: CGRect(x: rect.minX - along, y: rect.minY - depth, width: rect.width + 2 * along, height: rect.height + depth)
+        case .bottom: CGRect(x: rect.minX - along, y: rect.minY, width: rect.width + 2 * along, height: rect.height + depth)
+        case .left: CGRect(x: rect.minX, y: rect.minY - along, width: rect.width + depth, height: rect.height + 2 * along)
+        case .right: CGRect(x: rect.minX - depth, y: rect.minY - along, width: rect.width + depth, height: rect.height + 2 * along)
+        }
+    }
+
     /// The notch in global screen coordinates (origin bottom-left), or nil when the screen has none.
     /// `leftAux` / `rightAux` are the widths of NSScreen.auxiliaryTopLeftArea / auxiliaryTopRightArea.
     static func notchRect(screen: CGRect, safeTop: CGFloat, leftAux: CGFloat?, rightAux: CGFloat?) -> CGRect? {

@@ -26,6 +26,14 @@ final class NotchController {
     static let shared = NotchController()
 
     private(set) var expanded = false
+    /// The cursor is on the closed notch, which swells until it opens.
+    private(set) var touched = false
+    /// Which way the notch is moving, or moved last.
+    private(set) var motion = NotchMotion.page
+    /// The notch is opening and its content still coming in.
+    private(set) var entering = false
+    /// From the moment it opens until it has finished closing.
+    private(set) var hasGlass = false
     /// Id of the widget on show; empty for Home.
     var selected = "" { didSet { if expanded, selected != oldValue { place(expanded: true) } } }
     /// The widget on show; nil on Home, which is also where a switched-off widget leads.
@@ -68,11 +76,11 @@ final class NotchController {
     /// The window's size during a change of page.
     @ObservationIgnored private var room: CGSize?
     @ObservationIgnored private var goHome: Task<Void, Never>?
+    @ObservationIgnored private var settle: Task<Void, Never>?
     @ObservationIgnored private var endDrag: Task<Void, Never>?
     @ObservationIgnored private var displayID: CGDirectDisplayID = 0
     @ObservationIgnored private var safeTop: CGFloat = 0
     private var screenFrame = CGRect.zero
-    private let spring = Animation.spring(response: 0.38, dampingFraction: 0.8)
 
     private init() {
         let host = NSHostingView(rootView: NotchView(notch: self))
@@ -103,6 +111,8 @@ final class NotchController {
     func show(_ widget: Widget?) {
         // Like opening: the window takes the larger of the two sizes while the shape moves between them.
         let next = size(of: widget), now = expandedSize
+        motion = .page
+        entering = false
         room = expanded ? CGSize(width: max(next.width, now.width), height: max(next.height, now.height)) : nil
         withAnimation(.smooth(duration: 0.25)) { selected = widget?.id ?? "" } completion: {
             self.room = nil
@@ -117,9 +127,17 @@ final class NotchController {
         goHome?.cancel()
         guard !expanded else { return }
         // Grow the window first so the animation has room; shrink it only once the collapse has finished.
-        // The window never covers more than the visible shape, so clicks beside it reach other apps.
         place(expanded: true)
-        withAnimation(spring) { expanded = true }
+        motion = .open
+        touched = false
+        hasGlass = true
+        entering = true
+        withAnimation(.smooth(duration: 0.15)) { expanded = true }
+        settle?.cancel()
+        settle = Task {
+            try? await Task.sleep(for: NotchMotion.entered)
+            if !Task.isCancelled { entering = false }
+        }
     }
 
     /// Opens without a hover (a link was copied) and closes again if the cursor never comes over.
@@ -128,7 +146,7 @@ final class NotchController {
         pending = Task {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
-            if !panel.frame.contains(NSEvent.mouseLocation) { collapse() }
+            if !openFrame.contains(NSEvent.mouseLocation) { collapse() }
         }
     }
 
@@ -139,8 +157,15 @@ final class NotchController {
 
     func collapse() {
         guard expanded else { return }
-        withAnimation(spring) { expanded = false } completion: {
-            if !self.expanded { self.place(expanded: false) }
+        motion = .close
+        entering = false
+        withAnimation(.smooth(duration: 0.18)) { expanded = false }
+        settle?.cancel()
+        settle = Task {
+            try? await Task.sleep(for: NotchMotion.closed)
+            guard !Task.isCancelled else { return }
+            hasGlass = false
+            place(expanded: false)
         }
         // Coming straight back finds the widget you were in; later, the notch opens on Home again.
         goHome = Task {
@@ -152,6 +177,11 @@ final class NotchController {
     /// Hover (or a drag) entered or left the notch. Opens after the hover delay, closes shortly after leaving.
     func hover(_ inside: Bool) {
         pending?.cancel()
+        // It answers at once; the delay is only for opening, so passing by doesn't open it.
+        if !expanded, touched != inside {
+            motion = .swell
+            touched = inside
+        }
         let delay = inside ? UserDefaults.standard.double(forKey: "hoverDelay") : 0.2
         pending = Task {
             try? await Task.sleep(for: .seconds(delay))
@@ -161,7 +191,7 @@ final class NotchController {
             } else if RunLoop.main.currentMode == .eventTracking {
                 // A menu opened from the panel (or a slider drag) is in progress; look again once it ends.
                 hover(false)
-            } else if !panel.frame.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) {
+            } else if !openFrame.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) {
                 // Exit events also fire when the window resizes under a still cursor; only close if it really left.
                 collapse()
             }
@@ -200,16 +230,23 @@ final class NotchController {
         place(expanded: expanded)
     }
 
+    /// The open notch on screen, without the room its window has around it.
+    private var openFrame: CGRect {
+        drawn ? NotchGeometry.rect(on: edge, of: screenFrame, size: room ?? expandedSize)
+            : NotchGeometry.expandedRect(around: notch, size: room ?? expandedSize)
+    }
+
     private func place(expanded: Bool) {
         let hidden = (!expanded && !drawn && notch.isEmpty)
             || (UserDefaults.standard.bool(forKey: "hideInFullscreen") && inFullscreen)
         guard !hidden else { return panel.orderOut(nil) }
-        let frame = if drawn {
-            NotchGeometry.rect(on: edge, of: screenFrame, size: expanded ? room ?? expandedSize : collapsedSize(ears: ears))
-        } else if expanded {
-            NotchGeometry.expandedRect(around: notch, size: room ?? expandedSize)
+        // Clicks go through the transparent room around the shape.
+        let frame = if expanded {
+            NotchGeometry.outset(openFrame, on: edge, along: NotchMotion.shoulder, depth: NotchMotion.overshoot)
         } else {
-            notch.insetBy(dx: ears ? -NotchGeometry.earWidth : 0, dy: 0)
+            NotchGeometry.outset(drawn ? NotchGeometry.rect(on: edge, of: screenFrame, size: collapsedSize(ears: ears))
+                                    : notch.insetBy(dx: ears ? -NotchGeometry.earWidth : 0, dy: 0),
+                                 on: edge, along: NotchMotion.swelling.width, depth: NotchMotion.swelling.height)
         }
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()

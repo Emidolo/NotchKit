@@ -6,17 +6,14 @@ struct HomeView: View {
     let notch: NotchController
     private let store = WidgetStore.shared
     private let music = MusicModel.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The very first time, things arrive one by one; from then on everything is simply there.
-    @State private var revealed = UserDefaults.standard.bool(forKey: "seenHome")
 
     var body: some View {
         let actions = store.homeActions, scale = notch.homeScale
         HStack(spacing: 20 * scale) {
-            if showsMusic { NowPlaying(notch: notch).frame(width: HomeRow.musicWidth(home: notch.expandedSize.width, scale: scale), alignment: .leading).modifier(arrival(0)) }
+            if showsMusic { NowPlaying(notch: notch).frame(width: HomeRow.musicWidth(home: notch.expandedSize.width, scale: scale), alignment: .leading) }
             VStack(alignment: .leading, spacing: 3 * scale) {
                 ForEach(Array(actions.enumerated()), id: \.element.id) { index, widget in
-                    HomeRow(widget: widget, notch: notch).modifier(arrival(index + 1))
+                    HomeRow(widget: widget, notch: notch).focuses(index + 1, in: notch)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -28,8 +25,7 @@ struct HomeView: View {
         }
         .padding(.horizontal, 4 * scale)
         .task {
-            guard !revealed else { return }
-            revealed = true
+            guard !UserDefaults.standard.bool(forKey: "seenHome") else { return }
             // Closing it halfway doesn't count as having seen it.
             try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled { UserDefaults.standard.set(true, forKey: "seenHome") }
@@ -43,20 +39,6 @@ struct HomeView: View {
     }
 
     private var showsMusic: Bool { store.showsMusicOnHome && music.player != nil && !music.title.isEmpty }
-
-    private func arrival(_ index: Int) -> Arrival {
-        Arrival(shown: revealed || reduceMotion, delay: 0.2 + 0.14 * Double(index))
-    }
-}
-
-private struct Arrival: ViewModifier {
-    let shown: Bool
-    let delay: Double
-
-    func body(content: Content) -> some View {
-        content.opacity(shown ? 1 : 0).offset(y: shown ? 0 : -6)
-            .animation(.smooth(duration: 0.35).delay(delay), value: shown)
-    }
 }
 
 /// The cover and the song, which open the Music widget, and the controls you reach for most.
@@ -89,12 +71,14 @@ private struct NowPlaying: View {
             .buttonStyle(.plain)
             .help("Open Music")
             .accessibilityLabel("Now playing: \(music.title), \(music.artist)")
+            .focuses(0, in: notch)
 
             HStack(spacing: 4 * scale) {
                 control("backward.fill", "Previous song", "previous track")
                 control(music.isPlaying ? "pause.fill" : "play.fill", music.isPlaying ? "Pause" : "Play", "playpause")
                 control("forward.fill", "Next song", "next track")
             }
+            .focuses(1, in: notch)
             // Lines the first arrow up with the cover, whatever its button's padding.
             .padding(.leading, -6 * scale)
         }
