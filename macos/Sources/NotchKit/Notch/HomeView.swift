@@ -182,13 +182,13 @@ struct HomeRow: View {
     }
 }
 
-/// The limits themselves, no click needed: for each subscription, the window closest to running out.
+/// The limits themselves, no click needed: how much of each subscription's session is used.
 private struct LimitsSummary: View {
     let scale: CGFloat
     private let model = LimitsModel.shared
 
     var body: some View {
-        let known = [("Claude", model.claude.tightest), ("Codex", model.codex.tightest)].compactMap { name, limit in limit.map { (name, $0) } }
+        let known = [("Claude", model.claude.main), ("Codex", model.codex.main)].compactMap { name, limit in limit.map { (name, $0) } }
         HStack(spacing: 14 * scale) {
             if known.isEmpty {
                 Text(model.updated == nil ? "Checking your limits…" : "See your Claude and Codex limits")

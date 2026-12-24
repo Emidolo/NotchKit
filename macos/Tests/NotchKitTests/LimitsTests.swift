@@ -32,8 +32,10 @@ import Testing
     #expect(result.output == "one\ntwo")
 }
 
-@Test func homeShowsTheLimitClosestToRunningOut() {
+@Test func homeShowsTheSessionLimit() {
     let answer = LimitsAnswer(limits: [Limit(name: "Session", used: 12, resets: ""), Limit(name: "Week", used: 64, resets: "")])
-    #expect(answer.tightest?.name == "Week")
-    #expect(LimitsAnswer().tightest == nil)
+    #expect(answer.main?.name == "Session")
+    let weekly = LimitsAnswer(limits: [Limit(name: "Week", used: 12, resets: ""), Limit(name: "Week · Mini", used: 64, resets: "")])
+    #expect(weekly.main?.name == "Week · Mini")
+    #expect(LimitsAnswer().main == nil)
 }

@@ -12,8 +12,8 @@ struct LimitsAnswer: Equatable, Sendable {
     var error: String?
     /// This version of the CLI can't be asked without spending tokens, so don't ask again.
     var outdated = false
-    /// The window closest to running out.
-    var tightest: Limit? { limits.max { $0.used < $1.used } }
+    /// The one for Home: the session, or the window closest to running out where there is none.
+    var main: Limit? { limits.first { $0.name == "Session" } ?? limits.max { $0.used < $1.used } }
 }
 
 /// What the claude and codex command-line tools are asked, and how their answers read.
