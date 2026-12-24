@@ -73,9 +73,8 @@ struct DropTiles: View {
             ForEach(Array(zip(drag.formats, tiles)), id: \.0) { format, tile in
                 let targeted = drag.target == format
                 Text(drag.label(format)).font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    .foregroundStyle(targeted ? .black : .white)
                     .frame(width: tile.width, height: tile.height)
-                    .background(.white.opacity(targeted ? 1 : 0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .tile(lit: targeted)
                     .offset(x: tile.minX, y: tile.minY)
             }
         }

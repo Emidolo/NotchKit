@@ -135,3 +135,10 @@ private let screens: [(String, CGSize, CGFloat)] = [
         #expect(!NotchShape(edge: edge, radius: 24, shoulder: room).path(in: rect).contains(far))
     }
 }
+
+@Test func allToolsFillTwoRows() {
+    #expect(AllToolsView.rows(0).isEmpty)
+    #expect(AllToolsView.rows(1) == [0..<1])
+    #expect(AllToolsView.rows(8) == [0..<4, 4..<8])
+    #expect(AllToolsView.rows(9) == [0..<5, 5..<9])
+}

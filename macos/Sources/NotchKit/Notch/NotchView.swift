@@ -100,33 +100,27 @@ private struct ExpandedView: View {
     let notch: NotchController
 
     var body: some View {
-        let current = notch.current
+        let current = notch.current, title = current?.title ?? (notch.showsAllTools ? "All tools" : nil)
         VStack(spacing: 0) {
             // The way back sits left of the physical notch, the other tools and Settings right of it.
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    if let current {
+                    if let title {
                         Button { notch.show(nil) } label: {
-                            Label(current.title, systemImage: "chevron.left").font(.system(size: 13, weight: .semibold))
+                            Label(title, systemImage: "chevron.left").font(.system(size: 13, weight: .semibold))
                                 .frame(height: 24).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Back to Home")
-                        .accessibilityLabel("Back to Home, from \(current.title)")
+                        .accessibilityLabel("Back to Home, from \(title)")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: notch.notch.width)
                 HStack(spacing: 10) {
-                    Menu {
-                        ForEach(WidgetStore.shared.visible) { widget in
-                            Button { notch.show(widget) } label: { Label(widget.title, systemImage: widget.icon) }
-                        }
-                    } label: {
-                        Image(systemName: "square.grid.2x2").frame(width: 18, height: 18).contentShape(Rectangle())
+                    iconButton(notch.showsAllTools ? "square.grid.2x2.fill" : "square.grid.2x2", "All tools") {
+                        if notch.showsAllTools { notch.show(nil) } else { notch.showAllTools() }
                     }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                    .help("All tools").accessibilityLabel("All tools")
                     iconButton("gearshape", "Settings") { SettingsWindow.show() }
                 }
                 .foregroundStyle(.secondary)
@@ -138,7 +132,11 @@ private struct ExpandedView: View {
 
             Group {
                 // No blur here: the tools have AppKit controls in them.
-                if let current { current.view().focuses(1, in: notch, blurred: false) } else { HomeView(notch: notch) }
+                if let current { current.view().focuses(1, in: notch, blurred: false) } else if notch.showsAllTools {
+                    AllToolsView(notch: notch)
+                } else {
+                    HomeView(notch: notch)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding([.horizontal, .bottom], 16)

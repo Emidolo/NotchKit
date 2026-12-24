@@ -34,6 +34,9 @@ final class NotchController {
     private(set) var entering = false
     /// From the moment it opens until it has finished closing.
     private(set) var hasGlass = false
+    /// The page with every tool on it, where a widget's id would be in `selected`.
+    static let allTools = "all-tools"
+    var showsAllTools: Bool { selected == Self.allTools }
     /// Id of the widget on show; empty for Home.
     var selected = "" { didSet { if expanded, selected != oldValue { place(expanded: true) } } }
     /// The widget on show; nil on Home, which is also where a switched-off widget leads.
@@ -108,13 +111,17 @@ final class NotchController {
     }
 
     /// Goes to a widget, or to Home with nil.
-    func show(_ widget: Widget?) {
+    func show(_ widget: Widget?) { go(to: widget?.id ?? "", size: size(of: widget)) }
+    /// All tools is as large as Home.
+    func showAllTools() { go(to: Self.allTools, size: size(of: nil)) }
+
+    private func go(to page: String, size next: CGSize) {
         // Like opening: the window takes the larger of the two sizes while the shape moves between them.
-        let next = size(of: widget), now = expandedSize
+        let now = expandedSize
         motion = .page
         entering = false
         room = expanded ? CGSize(width: max(next.width, now.width), height: max(next.height, now.height)) : nil
-        withAnimation(.smooth(duration: 0.25)) { selected = widget?.id ?? "" } completion: {
+        withAnimation(.smooth(duration: 0.25)) { selected = page } completion: {
             self.room = nil
             self.place(expanded: self.expanded)
         }
