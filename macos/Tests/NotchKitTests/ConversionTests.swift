@@ -249,12 +249,15 @@ private func samplePNG(in directory: URL, name: String = "sample", width: Int = 
 
     // Added by hand while a drop runs: the next drop leaves it waiting. "Max px" is not for drops.
     model.maxPixel = "100"
+    let waiting = directory.appendingPathComponent("second.pdf")
     model.convert([second], to: .tiff)
-    model.add([first])
+    model.add([waiting])
     model.convert([third], to: .bmp)
     await finish("third.bmp")
-    #expect(model.items.map(\.url) == [first, third])
-    #expect(!model.items[0].isDone && !exists("first.bmp"))
+    #expect(model.items.map(\.url) == [waiting, third])
+    #expect(!model.items[0].isDone)
+    // What stays in the list has to be able to go to the chosen format.
+    #expect(model.formats.contains(model.format))
     #expect(NSImage(contentsOf: directory.appendingPathComponent("third.bmp"))?.representations.first?.pixelsWide == 400)
 
     // Stop holds back what was waiting.

@@ -169,6 +169,8 @@ final class ConverterModel {
         add(urls)
         self.format = format
         start(items.filter { urls.contains($0.url) }, maxPixel: nil)
+        // Files that stayed in the list may not go to this format.
+        fixFormat()
     }
 
     func stop() { task?.cancel() }

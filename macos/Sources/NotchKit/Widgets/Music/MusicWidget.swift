@@ -131,6 +131,7 @@ final class MusicModel {
             ?? states.first(where: { $0.player == self.player }) ?? states.first
         else { return self.player = nil }
 
+        UserDefaults.standard.set(true, forKey: "playerAnswered")
         self.player = player
         isPlaying = lines[0] == "playing"
         if volumeTask == nil { volume = Double(lines[1]) ?? volume }
@@ -152,9 +153,12 @@ final class MusicModel {
             guard url != artworkURL else { return }
             artworkURL = url
             artwork = nil
-            if let remote = URL(string: url), let (data, _) = try? await URLSession.shared.data(from: remote), artworkURL == url {
-                artwork = NSImage(data: data)
-            }
+            guard let remote = URL(string: url) else { return }
+            let data = try? await URLSession.shared.data(from: remote).0
+            guard artworkURL == url else { return }
+            artwork = data.flatMap(NSImage.init(data:))
+            // Cut short or offline: the next refresh asks again.
+            if data == nil { artworkURL = "" }
         }
     }
 

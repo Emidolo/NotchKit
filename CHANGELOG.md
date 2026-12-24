@@ -43,7 +43,7 @@ NotchKit stopped in October as a row of tabs behind the notch. It worked, and yo
 ### Removed
 
 - The tabs.
-- The switches that turned tools off. Home shows only what you pick, and the rest waits in All tools.
+- The switches that turned tools off. Home shows only what you pick, and the rest waits in All tools. Tools you had switched off are back on, so look at Copied links and Keep awake in Settings if you want them quiet.
 - The sliders for hover delay, panel height and the look of the glow and lyrics. Values you had set still apply.
 
 ### Still unfinished
