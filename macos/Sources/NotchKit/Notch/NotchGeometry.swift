@@ -8,10 +8,10 @@ enum NotchGeometry {
         min(max(min(screen.width / 1920, screen.height / 1200), 0.88), 1.15)
     }
 
-    /// Home: the strip beside the notch, 24 points of padding, then four rows.
+    /// Home is long and low: the strip beside the notch, 24 points of padding, then four rows. Narrow screens cap its width.
     static func homeSize(screen: CGSize, strip: CGFloat) -> CGSize {
         let scale = homeScale(screen: screen)
-        return CGSize(width: (520 * scale).rounded(), height: (strip + 24 + 144 * scale).rounded(.up))
+        return CGSize(width: min(620 * scale, screen.width * 0.45).rounded(.down), height: (strip + 24 + 144 * scale).rounded(.up))
     }
 
     /// The tools use standard controls, which don't scale, so they have a width they need.

@@ -13,7 +13,7 @@ struct HomeView: View {
     var body: some View {
         let actions = store.homeActions, scale = notch.homeScale
         HStack(spacing: 20 * scale) {
-            if showsMusic { NowPlaying(notch: notch).frame(width: HomeRow.musicWidth * scale, alignment: .leading).modifier(arrival(0)) }
+            if showsMusic { NowPlaying(notch: notch).frame(width: HomeRow.musicWidth(home: notch.expandedSize.width, scale: scale), alignment: .leading).modifier(arrival(0)) }
             VStack(alignment: .leading, spacing: 3 * scale) {
                 ForEach(Array(actions.enumerated()), id: \.element.id) { index, widget in
                     HomeRow(widget: widget, notch: notch).modifier(arrival(index + 1))
@@ -111,11 +111,15 @@ struct HomeRow: View {
     let notch: NotchController
     @State private var hovering = false
 
-    /// Sizes at scale 1.
-    static let musicWidth: CGFloat = 132, fontSize: CGFloat = 15
-    /// What is left for a row's text beside the song, the icon and the padding.
+    static let fontSize: CGFloat = 15
+    /// Everything in a line of Home but its two columns: the padding, the gap, and a row's icon and insets.
+    private static func fixed(_ scale: CGFloat) -> CGFloat { 2 * (16 + 4 * scale) + (20 + 2 * 10 + 20 + 10) * scale }
+    /// The song gets what the longest sentence (262 points at scale 1) leaves, so more of the lyrics fits.
+    static func musicWidth(home: CGFloat, scale: CGFloat) -> CGFloat {
+        min(max(home - fixed(scale) - 262 * scale, 116 * scale), 210 * scale)
+    }
     static func textWidth(home: CGFloat, scale: CGFloat) -> CGFloat {
-        home - 2 * (16 + 4 * scale) - (musicWidth + 20 + 2 * 10 + 20 + 10) * scale
+        home - fixed(scale) - musicWidth(home: home, scale: scale)
     }
 
     var body: some View {
