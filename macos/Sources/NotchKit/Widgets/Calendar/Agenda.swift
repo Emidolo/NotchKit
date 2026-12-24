@@ -14,6 +14,12 @@ enum Agenda {
     /// How long before an event the notch speaks up and offers its video call. The call stays on offer as long after the start.
     static let notice: TimeInterval = 10 * 60
 
+    /// In order, and first those with a call when two start together. An event that is in two calendars counts once.
+    static func sorted(_ events: [Upcoming]) -> [Upcoming] {
+        var seen = Set<String>()
+        return events.sorted { $0.start == $1.start ? $0.link != nil && $1.link == nil : $0.start < $1.start }.filter { seen.insert($0.id).inserted }
+    }
+
     /// The event to get ready for. One that began a while ago makes way, so a long one doesn't hide what follows it.
     static func next(_ events: [Upcoming], now: Date) -> Upcoming? {
         events.filter { $0.end > now && $0.start.addingTimeInterval(notice) > now }.min { $0.start < $1.start }
@@ -45,9 +51,12 @@ enum Agenda {
     /// The video call in an event's link, place or notes. Anyone can send an invitation, so only known services count.
     static func call(in texts: [String?]) -> URL? {
         let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        for text in texts.compactMap({ $0 }) {
+        // Some calendars send notes as HTML, and nobody reads past the first pages.
+        for text in texts.compactMap({ $0?.prefix(20_000).replacingOccurrences(of: "<", with: " ") }) {
             for match in detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? [] {
-                guard let url = match.url, url.scheme == "https", let host = url.host()?.lowercased(), url.path().count > 1 else { continue }
+                guard let url = match.url, url.scheme == "https", let host = url.host()?.lowercased(), url.path().count > 1,
+                      // Zoom's invitations also link to a calendar file and to its help pages.
+                      !host.contains("%"), host != "support.zoom.us", !url.path().hasSuffix("/ics") else { continue }
                 if calls.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return url }
             }
         }

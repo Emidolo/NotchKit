@@ -36,11 +36,17 @@ final class CalendarModel {
     /// Follows the calendar, if it was allowed before. Never asks.
     func start() {
         access = EKEventStore.authorizationStatus(for: .event)
-        guard access == .fullAccess else { return }
         if observer == nil {
+            // Also sent when access is given or taken away in System Settings.
             observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
-                MainActor.assumeIsolated { CalendarModel.shared.refresh() }
+                MainActor.assumeIsolated { CalendarModel.shared.start() }
             }
+        }
+        guard access == .fullAccess else {
+            wait?.cancel()
+            events = []
+            soon = nil
+            return
         }
         refresh()
     }
@@ -65,20 +71,18 @@ final class CalendarModel {
         let now = Date(), calendar = Calendar.current
         let dayAfterTomorrow = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now))!
         checked = now
-        // The same event can be in two calendars.
-        var seen = Set<String>()
-        events = store.events(matching: store.predicateForEvents(withStart: now, end: dayAfterTomorrow, calendars: nil))
+        events = Agenda.sorted(store.events(matching: store.predicateForEvents(withStart: now, end: dayAfterTomorrow, calendars: nil))
             .filter { event in
                 !event.isAllDay && event.status != .canceled && event.endDate > now
                     && !(event.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .declined }
             }
-            .map { Upcoming(title: $0.title ?? "Event", start: $0.startDate, end: $0.endDate, link: Agenda.call(in: [$0.url?.absoluteString, $0.location, $0.notes])) }
-            .filter { seen.insert($0.id).inserted }
-            .sorted { $0.start < $1.start }
+            .map { Upcoming(title: ($0.title ?? "").isEmpty ? "Event" : $0.title, start: $0.startDate, end: $0.endDate, link: Agenda.call(in: [$0.url?.absoluteString, $0.location, $0.notes])) })
         let close = events.filter { Agenda.isSoon($0, now: now) }
         soon = close.first
-        if let event = close.first(where: { !announced.contains($0.id) }) {
-            Notices.post(Notice(icon: event.link == nil ? "calendar" : "video", title: event.title, detail: Agenda.when(event, now: now), page: Widget.calendar.id))
+        let new = close.filter { !announced.contains($0.id) }
+        if let event = new.first {
+            let title = event.title + (new.count > 1 ? " and \(new.count - 1) more" : "")
+            Notices.post(Notice(icon: event.link == nil ? "calendar" : "video", title: title, detail: Agenda.when(event, now: now), page: Widget.calendar.id))
         }
         announced = Set(close.map(\.id))
 
@@ -124,6 +128,10 @@ private struct CalendarView: View {
     private let model = CalendarModel.shared
 
     var body: some View {
+        page.onAppear { model.start() }
+    }
+
+    @ViewBuilder private var page: some View {
         let scale = NotchController.shared.homeScale
         if model.access != .fullAccess {
             let refused = model.access != .notDetermined

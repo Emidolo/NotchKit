@@ -15,6 +15,13 @@ private func event(_ title: String, in minutes: Double, lasting length: Double =
     #expect(Agenda.next([], now: now) == nil)
 }
 
+@Test func theOneWithACallGoesFirst() {
+    let link = URL(string: "https://zoom.us/j/1")!
+    let sorted = Agenda.sorted([event("Later", in: 60), event("Busy", in: 30), event("Standup", in: 30), event("Standup", in: 30, link: link)])
+    #expect(sorted == [event("Standup", in: 30, link: link), event("Busy", in: 30), event("Later", in: 60)])
+    #expect(Agenda.next(sorted, now: now)?.title == "Standup")
+}
+
 @Test func saysWhenAnEventIs() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -51,6 +58,9 @@ private func event(_ title: String, in minutes: Double, lasting length: Double =
     #expect(host("https://meet.google.com/abc-defg-hij") == "meet.google.com")
     #expect(host("https://example.com/a https://teams.microsoft.com/l/meetup-join/1") == "teams.microsoft.com")
     #expect(host("https://zoom.us.evil.com/j/1", "https://evilzoom.us/j/1", "http://zoom.us/j/1", "https://zoom.us@evil.com/j/1") == nil)
+    #expect(host("https://evil.com%2F.zoom.us/j/1") == nil)
+    let invitation = "https://us02web.zoom.us/meeting/tZabc/ics?icsToken=1 https://support.zoom.us/hc/en-us <a>https://zoom.us/j/1<br>Bye"
+    #expect(Agenda.call(in: [invitation])?.absoluteString == "https://zoom.us/j/1")
     // The service's front page, as signatures have, is not a call.
     #expect(host("https://zoom.us", "https://zoom.us/") == nil)
 }

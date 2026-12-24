@@ -83,7 +83,7 @@ NotchKit looks in `/opt/homebrew/bin` and `/usr/local/bin`. When a tool is missi
 | Calendars | when you click "Show my calendar" | showing your events and telling you before they start |
 | Accessibility | first time you switch Typer on | typing into other apps means posting key events |
 
-Nothing else: no Screen Recording, no Full Disk Access. An ad hoc signed build (plain `make app`) is a new app to macOS after every rebuild, so Accessibility has to be granted again.
+Nothing else: no Screen Recording, no Full Disk Access. An ad hoc signed build (plain `make app`) is a new app to macOS after every rebuild, so Accessibility and Calendars have to be granted again.
 
 ## Closed-lid mode
 
