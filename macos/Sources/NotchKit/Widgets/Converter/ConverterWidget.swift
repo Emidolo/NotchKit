@@ -38,7 +38,7 @@ final class ConverterModel {
     private(set) var items: [ConvertItem] = []
     var format = Format.png {
         // A new target format means finished files are worth converting again.
-        didSet { if format != oldValue { for item in items where !isRunning { item.state = .waiting } } }
+        didSet { if format != oldValue { for item in items where !isRunning && item.isDone { item.state = .waiting } } }
     }
     var quality = 0.85
     /// Longest side in pixels for image output; empty keeps the original size.
@@ -49,23 +49,25 @@ final class ConverterModel {
         didSet { UserDefaults.standard.set(outputDirectory?.path, forKey: "converterOutputDirectory") }
     }
     private(set) var isRunning = false
+    /// What is being converted: the list, or only the files of one drop.
+    private var batch: [ConvertItem] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
     var formats: [Format] { Conversion.commonFormats(items.map(\.kind)) }
     var hasPDF: Bool { items.contains { $0.kind == .pdf } }
     var canConvert: Bool { !formats.isEmpty && items.contains { !$0.isDone } }
 
-    /// Fraction of the list converted so far; nil when nothing is running.
+    /// Fraction converted so far; nil when nothing is running.
     var progress: Double? {
-        guard isRunning, !items.isEmpty else { return nil }
-        let done = items.reduce(0.0) { sum, item in
+        guard isRunning, !batch.isEmpty else { return nil }
+        let done = batch.reduce(0.0) { sum, item in
             switch item.state {
             case .done: sum + 1
             case .running(let fraction): sum + (fraction ?? 0)
             default: sum
             }
         }
-        return done / Double(items.count)
+        return done / Double(batch.count)
     }
 
     /// A command-line tool this batch needs but that isn't installed, with the Homebrew package that provides it.
@@ -101,20 +103,11 @@ final class ConverterModel {
     func pickFiles() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
-        if runModal(panel) { add(panel.urls) }
+        if NotchController.shared.during({ panel.runModal() == .OK }) { add(panel.urls) }
     }
 
     func pickOutputDirectory() {
         if let url = chooseFolder(startingAt: outputDirectory) { outputDirectory = url }
-        NotchController.shared.expand()
-    }
-
-    // The notch closes when the cursor leaves for the dialog, so bring it back afterwards.
-    private func runModal(_ panel: NSOpenPanel) -> Bool {
-        NSApp.activate(ignoringOtherApps: true)
-        let ok = panel.runModal() == .OK
-        NotchController.shared.expand()
-        return ok
     }
 
     // MARK: Converting
@@ -128,11 +121,15 @@ final class ConverterModel {
     }
 
     func convert() {
-        let options = Options(format: format, quality: quality, maxPixel: Int(maxPixel).flatMap { $0 > 0 ? $0 : nil },
-                              dpi: dpi, directory: outputDirectory)
-        // A merged PDF always contains the whole list, even files that were already converted.
-        let batch = format == .pdf ? items : items.filter { !$0.isDone }
         guard !isRunning, canConvert else { return }
+        // A merged PDF always contains the whole list, even files that were already converted.
+        start(format == .pdf ? items : items.filter { !$0.isDone }, maxPixel: Int(maxPixel).flatMap { $0 > 0 ? $0 : nil })
+    }
+
+    private func start(_ batch: [ConvertItem], maxPixel: Int?) {
+        guard !batch.isEmpty else { return }
+        let options = Options(format: format, quality: quality, maxPixel: maxPixel, dpi: dpi, directory: outputDirectory)
+        self.batch = batch
         isRunning = true
         task = Task {
             if options.format == .pdf {
@@ -155,22 +152,23 @@ final class ConverterModel {
         Notices.post(.converted(outputs, failed: failed))
     }
 
-    /// One drop, one conversion: these files take the place of the list. While another batch is running they wait for it.
-    func convert(_ urls: [URL], to format: Format) {
+    /// One drop, one conversion: these files take the place of the list, at their original size.
+    /// While another batch is running they wait for it, and then only take the place of what was finished.
+    func convert(_ urls: [URL], to format: Format, queued: Bool = false) {
         if isRunning, let running = task {
             add(urls)
             let alreadyStopped = running.isCancelled
             Task {
                 await running.value
                 // Stopping the batch also holds back what was waiting behind it.
-                if alreadyStopped || !running.isCancelled { convert(urls, to: format) }
+                if alreadyStopped || !running.isCancelled { convert(urls, to: format, queued: true) }
             }
             return
         }
-        items = []
+        items.removeAll { !queued || $0.isDone }
         add(urls)
         self.format = format
-        convert()
+        start(items.filter { urls.contains($0.url) }, maxPixel: nil)
     }
 
     func stop() { task?.cancel() }

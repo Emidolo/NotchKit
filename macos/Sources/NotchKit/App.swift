@@ -16,7 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.register(defaults: ["hoverDelay": 0.15])
         // Two copies (a build and the one in Applications) would draw two notches. The one just opened stays.
         if let id = Bundle.main.bundleIdentifier {
-            for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { $0 != .current }
+            others.forEach { $0.terminate() }
+            // On its way out it lets the Mac sleep again and frees Voice's port, which must not happen after we start.
+            for _ in 0..<40 where others.contains(where: { kill($0.processIdentifier, 0) == 0 }) { usleep(50_000) }
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -40,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotchController.shared.refresh()
         Clipboard.refresh()
         KeepAwake.shared.start()
-        if VoiceModel.available, WidgetStore.shared.isEnabled(Widget.voice.id) { VoiceModel.shared.start() }
+        if VoiceModel.available { VoiceModel.shared.start() }
         Preferences.shared.applyShortcut()
         Notices.start()
         NSWorkspace.shared.notificationCenter.addObserver(

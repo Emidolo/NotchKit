@@ -60,6 +60,8 @@ enum Notices {
 
     static func start() {
         show = { NotchController.shared.announce($0) }
+        // Listening for songs asks for permission to read the player, which should first happen in front of Home.
+        if UserDefaults.standard.bool(forKey: "seenHome") { _ = MusicModel.shared }
         power = powerState()
         let source = IOPSNotificationCreateRunLoopSource({ _ in Task { @MainActor in Notices.powerChanged() } }, nil).takeRetainedValue()
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)

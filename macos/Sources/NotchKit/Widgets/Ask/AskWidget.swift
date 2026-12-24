@@ -125,6 +125,7 @@ private struct AskView: View {
     /// The key and model are on show. Opens by itself when a question finds no key; looking any earlier would mean
     /// reading the keychain, which can ask for permission.
     @State private var settingUp = false
+    private var showsKey: Bool { settingUp || model.error == AskModel.missingKey }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -144,9 +145,9 @@ private struct AskView: View {
                         NSPasteboard.general.setString(model.answer, forType: .string)
                     }
                 }
-                iconButton("key", settingUp ? "Hide key and model" : "Key and model") { settingUp.toggle() }.foregroundStyle(.secondary)
+                iconButton("key", showsKey ? "Hide key and model" : "Key and model") { settingUp.toggle() }.foregroundStyle(.secondary)
             }
-            if settingUp { AskSettings() }
+            if showsKey { AskSettings() }
             if let error = model.error {
                 Text(error).font(.caption).foregroundStyle(.red).help(error)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -163,7 +164,6 @@ private struct AskView: View {
         }
         .controlSize(.small)
         .onAppear { focused = true }
-        .onChange(of: model.error) { if $1 == AskModel.missingKey { settingUp = true } }
     }
 }
 

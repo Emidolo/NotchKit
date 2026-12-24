@@ -141,8 +141,8 @@ struct HomeRow: View {
         guard widget.id == Widget.keepAwake.id else { return notch.show(widget) }
         if keepAwake.manualUntil != nil {
             keepAwake.turnOff()
-        } else if keepAwake.isActive {
-            // A rule is keeping it awake, which there is no switching off from here.
+        } else if keepAwake.isActive || keepAwake.blocked != nil {
+            // A rule is keeping it awake, or the battery won't let it: the widget says so.
             notch.show(widget)
         } else {
             keepAwake.turnOn(minutes: nil)

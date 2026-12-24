@@ -41,8 +41,8 @@ final class NotchController {
     var showsAllTools: Bool { selected == Self.allTools }
     /// Id of the widget on show; empty for Home.
     var selected = "" { didSet { if expanded, selected != oldValue { place(expanded: true) } } }
-    /// The widget on show; nil on Home, which is also where a switched-off widget leads.
-    var current: Widget? { WidgetStore.shared.visible.first { $0.id == selected } }
+    /// The widget on show; nil on Home.
+    var current: Widget? { WidgetStore.shared.all.first { $0.id == selected } }
     /// Height of the expanded panel, from Settings.
     var panelHeight = UserDefaults.standard.object(forKey: "panelHeight") as? Double ?? 160 {
         didSet {
@@ -62,7 +62,7 @@ final class NotchController {
         if Self.settingsPage(page) == .keepAwakeAdvanced {
             return NotchGeometry.toolSize(screen: screen, strip: stripHeight, chosenHeight: stripHeight + 380)
         }
-        return WidgetStore.shared.visible.contains { $0.id == page }
+        return WidgetStore.shared.all.contains { $0.id == page }
             ? NotchGeometry.toolSize(screen: screen, strip: stripHeight, chosenHeight: panelHeight)
             : NotchGeometry.homeSize(screen: screen, strip: stripHeight)
     }
@@ -84,11 +84,13 @@ final class NotchController {
     private(set) var overFullscreen = false
     /// Files held over the notch right now.
     var drag: FileDrag?
-    /// Height of the tab strip that flanks the notch.
+    /// Height of the row that flanks the notch.
     var stripHeight: CGFloat { max(notch.height, 32) }
 
     @ObservationIgnored private let panel = NotchPanel()
     @ObservationIgnored private var pending: Task<Void, Never>?
+    /// Open without the cursor, so the cursor leaving means nothing yet.
+    @ObservationIgnored private var peeking = false
     /// The window's size during a change of page.
     @ObservationIgnored private var room: CGSize?
     @ObservationIgnored private var goHome: Task<Void, Never>?
@@ -129,10 +131,21 @@ final class NotchController {
     func showAllTools() { go(to: Self.allTools) }
     func show(_ page: SettingsPage) { go(to: "settings-" + page.rawValue) }
 
-    /// From a menu, with the cursor elsewhere.
+    /// From a menu, perhaps with no mouse at all: it stays open and hears the keyboard.
     func openSettings(_ page: SettingsPage = .main) {
         show(page)
+        expand()
+        takeKeys()
+    }
+
+    /// Runs a dialog. The notch closes when the cursor leaves for it, so afterwards it comes back to the same page.
+    func during<T>(_ dialog: () -> T) -> T {
+        let page = selected
+        NSApp.activate(ignoringOtherApps: true)
+        let answer = dialog()
+        go(to: page)
         peek()
+        return answer
     }
 
     /// Lets a page hear the keyboard without a text field. Closing gives it back.
@@ -144,6 +157,8 @@ final class NotchController {
         let now = expandedSize
         motion = .page
         entering = false
+        // This page was asked for, not the one a notice would open.
+        notice = nil
         room = expanded ? CGSize(width: max(next.width, now.width), height: max(next.height, now.height)) : nil
         withAnimation(.smooth(duration: 0.25)) { selected = page } completion: {
             self.room = nil
@@ -155,6 +170,7 @@ final class NotchController {
 
     func expand() {
         pending?.cancel()
+        peeking = false
         goHome?.cancel()
         guard !expanded else { return }
         // Grow the window first so the animation has room; shrink it only once the collapse has finished.
@@ -180,9 +196,11 @@ final class NotchController {
     /// Opens without a hover (a link was copied) and closes again if the cursor never comes over.
     func peek() {
         expand()
+        peeking = true
         pending = Task {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
+            peeking = false
             if !openFrame.contains(NSEvent.mouseLocation) { collapse() }
         }
     }
@@ -220,14 +238,13 @@ final class NotchController {
     /// Says something for a moment. Not while the notch is in use, nor over a fullscreen app.
     // ponytail: a newer notice replaces the one on show; queue them if two worth reading ever come together.
     func announce(_ notice: Notice) {
-        guard Preferences.shared.notices, !expanded, !touched, drag == nil, !overFullscreen else { return }
+        guard Preferences.shared.notices, !expanded, !hasGlass, !touched, drag == nil, !inFullscreen else { return }
         endNotice?.cancel()
         settle?.cancel()
-        hasGlass = false
         motion = .notice
         withAnimation(.smooth(duration: 0.2)) { self.notice = notice }
         place(expanded: false)
-        AccessibilityNotification.Announcement("\(notice.title), \(notice.detail)").post()
+        AccessibilityNotification.Announcement([notice.title, notice.detail].filter { !$0.isEmpty }.joined(separator: ", ")).post()
         endNotice = Task {
             try? await Task.sleep(for: NotchMotion.noticed)
             guard !Task.isCancelled else { return }
@@ -246,6 +263,8 @@ final class NotchController {
 
     /// Hover (or a drag) entered or left the notch. Opens after the hover delay, closes shortly after leaving.
     func hover(_ inside: Bool) {
+        // Moving the notch, or a dialog closing over it, also counts as the cursor leaving.
+        if inside { peeking = false } else if peeking { return }
         pending?.cancel()
         // It answers at once; the delay is only for opening, so passing by doesn't open it.
         if !expanded, touched != inside {

@@ -145,7 +145,7 @@ final class YouTubeModel {
 
     /// Text landed on the clipboard.
     func copied(_ text: String) {
-        guard detectClipboard, WidgetStore.shared.isEnabled(Widget.youTube.id) else { return }
+        guard detectClipboard else { return }
         guard let url = YouTube.link(in: text),
               url != prompt?.url, !downloads.contains(where: { $0.url == url }) else { return }
         offer(url)
@@ -236,8 +236,6 @@ final class YouTubeModel {
 
     func pickDirectory() {
         if let url = chooseFolder(startingAt: directory) { directory = url }
-        // The notch closed when the cursor left for the dialog.
-        NotchController.shared.expand()
     }
 
     /// yt-dlp breaks whenever YouTube changes something, so updating it is one click.

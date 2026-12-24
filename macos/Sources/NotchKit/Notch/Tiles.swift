@@ -116,16 +116,11 @@ extension View {
     }
 }
 
-/// Every tool that is switched on.
+/// Every tool there is.
 struct AllToolsView: View {
     let notch: NotchController
 
     var body: some View {
-        let tools = WidgetStore.shared.visible
-        if tools.isEmpty {
-            EmptyHint(icon: "square.grid.2x2", title: "No tools switched on", detail: "Pick some in Settings → In your notch.")
-        } else {
-            TileGrid(tiles: tools.map { tool in Tile(title: tool.title, icon: tool.icon) { notch.show(tool) } }, scale: notch.homeScale)
-        }
+        TileGrid(tiles: WidgetStore.shared.all.map { tool in Tile(title: tool.title, icon: tool.icon) { notch.show(tool) } }, scale: notch.homeScale)
     }
 }

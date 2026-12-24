@@ -54,7 +54,7 @@ final class Preferences {
     }
 }
 
-/// Asks for a folder. The app has to come forward for the dialog to take keys.
+/// Asks for a folder.
 @MainActor
 func chooseFolder(startingAt directory: URL? = nil) -> URL? {
     let panel = NSOpenPanel()
@@ -62,8 +62,7 @@ func chooseFolder(startingAt directory: URL? = nil) -> URL? {
     panel.canChooseDirectories = true
     panel.canCreateDirectories = true
     panel.directoryURL = directory
-    NSApp.activate(ignoringOtherApps: true)
-    return panel.runModal() == .OK ? panel.url : nil
+    return NotchController.shared.during { panel.runModal() == .OK } ? panel.url : nil
 }
 
 /// Settings are pages of the notch, made of the same tiles as everything else: white is on.
@@ -109,6 +108,7 @@ private struct MainSettings: View {
     private let recorder = ShortcutRecorder.shared
     private let lyrics = LyricsModel.shared
     private let look = MusicLook.shared
+    private let youTube = YouTubeModel.shared
     /// The notch now stays quiet over fullscreen apps by itself. Whoever had hidden it completely can still bring it back.
     @State private var hadHidden = Preferences.shared.hideInFullscreen
 
@@ -140,6 +140,7 @@ private struct MainSettings: View {
             },
             Tile(title: "Lyrics", icon: "quote.bubble", on: lyrics.enabled, hint: "Sends the title and artist to lrclib.net") { lyrics.enabled.toggle() },
             Tile(title: "Glow", icon: "sparkle", on: look.glow != .off, hint: "Colors the glass with the song’s cover") { look.glow = look.glow == .off ? .cover : .off },
+            Tile(title: "Copied links", icon: "link", on: youTube.detectClipboard, hint: "Copy a YouTube link and the notch offers to download it") { youTube.detectClipboard.toggle() },
             Tile(title: "Notices", icon: "bell", on: preferences.notices, hint: "New songs, finished files, your battery and your headphones") { preferences.notices.toggle() },
         ] + (hadHidden ? [Tile(title: "Hide in fullscreen", icon: "arrow.up.left.and.arrow.down.right", on: preferences.hideInFullscreen,
                                hint: "Hides it completely over fullscreen apps") { preferences.hideInFullscreen.toggle() }] : [])
@@ -179,7 +180,7 @@ private struct HomeSettings: View {
     var body: some View {
         let picked = store.homeActions.map(\.id), full = picked.count >= WidgetStore.homeLimit
         TileGrid(tiles: [Tile(title: "Now playing", icon: Widget.music.icon, on: store.showsMusicOnHome, hint: "The song, beside the rest") {
-            store.setMusicOnHome(!store.showsMusicOnHome)
+            store.showsMusicOnHome.toggle()
         }] + WidgetStore.registry.filter { $0.id != Widget.music.id }.map { widget in
             let place = picked.firstIndex(of: widget.id)
             return Tile(title: widget.title, icon: widget.icon, on: place != nil, number: place.map { $0 + 1 }, enabled: place != nil || !full,

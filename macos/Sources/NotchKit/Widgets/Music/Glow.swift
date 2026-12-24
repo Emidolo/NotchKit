@@ -52,7 +52,7 @@ enum CoverColors {
     }
 }
 
-/// How the Music tab looks, from Settings → General → Music.
+/// How the glass takes the song's colors, from Settings → Glow.
 @MainActor @Observable
 final class MusicLook {
     static let shared = MusicLook()

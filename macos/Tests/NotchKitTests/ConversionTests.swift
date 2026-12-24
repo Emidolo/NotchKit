@@ -247,8 +247,18 @@ private func samplePNG(in directory: URL, name: String = "sample", width: Int = 
     #expect(!exists("first.jpg") && !exists("first.pdf") && !exists("first merged.pdf"))
     #expect(model.items.map(\.url) == [third])
 
+    // Added by hand while a drop runs: the next drop leaves it waiting. "Max px" is not for drops.
+    model.maxPixel = "100"
+    model.convert([second], to: .tiff)
+    model.add([first])
+    model.convert([third], to: .bmp)
+    await finish("third.bmp")
+    #expect(model.items.map(\.url) == [first, third])
+    #expect(!model.items[0].isDone && !exists("first.bmp"))
+    #expect(NSImage(contentsOf: directory.appendingPathComponent("third.bmp"))?.representations.first?.pixelsWide == 400)
+
     // Stop holds back what was waiting.
-    model.convert([first], to: .tiff)
+    model.convert([first], to: .jpg)
     model.convert([second], to: .bmp)
     model.stop()
     while model.isRunning { try? await Task.sleep(for: .milliseconds(20)) }

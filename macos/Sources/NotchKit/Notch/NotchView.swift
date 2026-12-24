@@ -19,7 +19,7 @@ struct NotchView: View {
     var body: some View {
         // Reading the indicators here makes this view follow the widgets' progress.
         // ponytail: first indicator left of the notch, the rest share the right; widen the ears if that gets crowded.
-        let indicators = WidgetStore.shared.visible.compactMap { $0.indicator?() }
+        let indicators = WidgetStore.shared.all.compactMap { $0.indicator?() }
         let ears = !indicators.isEmpty && !notch.overFullscreen && (notch.drawn || !notch.notch.isEmpty)
         let closed = notch.closedSize(ears: ears), edge = notch.edge, open = notch.expanded
         let size = open ? notch.expandedSize : notch.touched ? swollen(closed) : closed

@@ -110,9 +110,7 @@ extension ClaudeHooks {
         alert.informativeText = "This adds hooks to ~/.claude/settings.json and keeps a backup of the file next to it. New Claude Code sessions will use them."
         alert.addButton(withTitle: "Add Hooks")
         alert.addButton(withTitle: "Cancel")
-        NSApp.activate(ignoringOtherApps: true)
-        let yes = alert.runModal() == .alertFirstButtonReturn
-        NotchController.shared.expand()
+        let yes = NotchController.shared.during { alert.runModal() == .alertFirstButtonReturn }
         if yes { await run("install") }
         return installed
     }
@@ -159,10 +157,7 @@ extension KeepAwake {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        NSApp.activate(ignoringOtherApps: true)
-        let ok = panel.runModal() == .OK
-        // The notch closes when the cursor leaves for the dialog.
-        NotchController.shared.expand()
+        let ok = NotchController.shared.during { panel.runModal() == .OK }
         guard ok, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier,
               !rules.apps.contains(where: { $0.bundleID == bundleID }) else { return }
         rules.apps.append(.init(bundleID: bundleID, name: url.deletingPathExtension().lastPathComponent))

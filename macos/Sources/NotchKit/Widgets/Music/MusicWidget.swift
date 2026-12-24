@@ -123,6 +123,8 @@ final class MusicModel {
                 failed = true
             }
         }
+        // Closing the notch cuts this short, which says nothing about the player.
+        guard !Task.isCancelled else { return }
         blocked = failed
         // Whoever is playing wins; otherwise stay with the player already shown.
         guard let (player, lines) = states.first(where: { $0.lines[0] == "playing" })
@@ -139,7 +141,7 @@ final class MusicModel {
         duration = length > 0 ? length : nil
         if isPlaying, !title.isEmpty, heard != title + artist {
             heard = title + artist
-            if WidgetStore.shared.isEnabled(Widget.music.id) { Notices.post(.song(title, by: artist)) }
+            Notices.post(.song(title, by: artist))
         }
 
         if player == .music {

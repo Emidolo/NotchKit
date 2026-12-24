@@ -55,7 +55,7 @@ struct EmptyHint: View {
     .accessibilityLabel(label)
 }
 
-/// Which widgets exist, which are switched on, and in what order.
+/// Which widgets exist, which ones Home offers, and in what order.
 @MainActor @Observable
 final class WidgetStore {
     static let shared = WidgetStore()
@@ -64,7 +64,6 @@ final class WidgetStore {
         + (VoiceModel.available ? [.voice] : [])
 
     private(set) var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "widgetOrder") } }
-    private(set) var disabled: Set<String> { didSet { UserDefaults.standard.set(Array(disabled), forKey: "disabledWidgets") } }
 
     /// Ids of the widgets offered on Home. nil until the user chooses, so the default can follow what's installed.
     private(set) var home: [String]? { didSet { UserDefaults.standard.set(home, forKey: "homeWidgets") } }
@@ -72,7 +71,6 @@ final class WidgetStore {
     private init() {
         home = UserDefaults.standard.stringArray(forKey: "homeWidgets")
         order = WidgetStore.resolve(saved: UserDefaults.standard.stringArray(forKey: "widgetOrder") ?? [], known: WidgetStore.registry.map(\.id))
-        disabled = Set(UserDefaults.standard.stringArray(forKey: "disabledWidgets") ?? [])
     }
 
     /// The saved order, minus widgets that no longer exist, plus new ones at the end.
@@ -82,17 +80,15 @@ final class WidgetStore {
         return kept + known.filter { !kept.contains($0) }
     }
 
-    /// Every widget in the user's order, for Settings.
+    /// Every widget in the user's order.
     var all: [Widget] { order.compactMap { id in WidgetStore.registry.first { $0.id == id } } }
-    /// The widgets shown as tabs.
-    var visible: [Widget] { all.filter { !disabled.contains($0.id) } }
 
     static let homeLimit = 4
 
     /// What Home offers, in the user's order. Music has its own place there.
     var homeActions: [Widget] {
         let chosen = home ?? WidgetStore.defaultHome(hasAgents: WidgetStore.hasAgents)
-        return Array(visible.filter { $0.id != Widget.music.id && chosen.contains($0.id) }.prefix(WidgetStore.homeLimit))
+        return Array(all.filter { $0.id != Widget.music.id && chosen.contains($0.id) }.prefix(WidgetStore.homeLimit))
     }
 
     /// The three that need no account or permission, and the limits for those who have some.
@@ -102,15 +98,12 @@ final class WidgetStore {
 
     private static let hasAgents = Tool.find("claude") != nil || Tool.find("codex") != nil
 
-    func isOnHome(_ id: String) -> Bool { homeActions.contains { $0.id == id } }
-
-    /// Home holds four; a fifth is refused. Picking a switched-off widget switches it on.
+    /// Home holds four; a fifth is refused.
     func setOnHome(_ id: String, _ on: Bool) {
         var ids = homeActions.map(\.id).filter { $0 != id }
         if on {
             guard ids.count < WidgetStore.homeLimit else { return }
             ids.append(id)
-            if !isEnabled(id) { setEnabled(id, true) }
             // Home follows the general order, so the newest pick goes right after the others.
             order = WidgetStore.placing(id, after: ids.dropLast(), in: order)
         }
@@ -124,22 +117,7 @@ final class WidgetStore {
         return order
     }
 
-    func isEnabled(_ id: String) -> Bool { !disabled.contains(id) }
-
-    /// A switched-off widget also stops working in the background (no keep-awake, no clipboard prompts).
-    func setEnabled(_ id: String, _ on: Bool) {
-        if on { disabled.remove(id) } else { disabled.insert(id) }
-        if id == Widget.voice.id, !on { VoiceModel.shared.setOn(false) }
-        KeepAwake.shared.evaluate()
-    }
-
-    private var musicOnHome = UserDefaults.standard.object(forKey: "musicOnHome") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(musicOnHome, forKey: "musicOnHome") }
-    }
-    var showsMusicOnHome: Bool { musicOnHome && isEnabled(Widget.music.id) }
-
-    func setMusicOnHome(_ on: Bool) {
-        musicOnHome = on
-        if on, !isEnabled(Widget.music.id) { setEnabled(Widget.music.id, true) }
+    var showsMusicOnHome = UserDefaults.standard.object(forKey: "musicOnHome") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsMusicOnHome, forKey: "musicOnHome") }
     }
 }

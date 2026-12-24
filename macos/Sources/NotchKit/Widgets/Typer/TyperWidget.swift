@@ -86,7 +86,7 @@ final class TyperModel {
 
     /// Text landed on the clipboard.
     func copied(_ text: String) {
-        guard armed, WidgetStore.shared.isEnabled(Widget.typer.id), !text.isEmpty else { return }
+        guard armed, !text.isEmpty else { return }
         stop()
         let keystrokes = Typer.keystrokes(text)
         task = Task {
