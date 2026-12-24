@@ -3,7 +3,7 @@ import ImageIO
 import SwiftUI
 
 @MainActor extension Widget {
-    static let wallpaper = Widget(id: "wallpaper", title: "Wallpaper", icon: "photo", indicator: {
+    static let wallpaper = Widget(id: "wallpaper", title: "Wallpaper", icon: "photo", needs: "Needs MacWall", indicator: {
         // Only for a pause the user asked for; MacWall's automatic pauses (fullscreen, sleep) stay quiet.
         WallpaperModel.shared.pausedByUser
             ? AnyView(Image(systemName: "pause.fill").font(.system(size: 10)).accessibilityLabel("Wallpaper paused")) : nil

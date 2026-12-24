@@ -96,7 +96,7 @@ struct KeepAwakeView: View {
             VStack(alignment: .trailing, spacing: 8) {
                 Toggle("Allow display sleep", isOn: $keepAwake.rules.allowDisplaySleep)
                     .help("Keep the system awake but let the screen turn off.")
-                Button("Rules…") { SettingsWindow.show(tab: "keepAwake") }
+                Button("Rules…") { SettingsWindow.show(.keepAwake) }
                     .help("Automatic rules, closed-lid mode, Claude Code and the session log")
             }
         }
@@ -112,29 +112,119 @@ struct KeepAwakeView: View {
 
 // MARK: - Rules
 
-/// The Keep Awake tab of the Settings window.
-struct KeepAwakeSettingsView: View {
+extension KeepAwake {
+    /// How many of the automatic rules can act, for the row that leads to them.
+    var automaticSummary: String {
+        let on = [rules.whileBusy, rules.whileClaude && ClaudeHooks.shared.installed, rules.whileApps, rules.whileOnAC,
+                  rules.whileExternalDisplay, rules.whileProcesses].filter { $0 }.count
+        return on == 0 ? "Off" : "\(on) on"
+    }
+}
+
+/// The hooks that let Claude Code report to the notch, added and removed by the bundled Scripts/claude-hooks.py,
+/// the same script the README describes running by hand.
+@MainActor @Observable
+final class ClaudeHooks {
+    static let shared = ClaudeHooks()
+
+    private(set) var installed = false
+    private(set) var error: String?
+
+    private init() { check() }
+
+    func check() {
+        let settings = try? String(contentsOfFile: NSHomeDirectory() + "/.claude/settings.json", encoding: .utf8)
+        installed = settings?.contains("\"_notchkit\"") ?? false
+    }
+
+    func run(_ action: String) async {
+        guard let script = Bundle.main.url(forResource: "claude-hooks", withExtension: "py") else { return error = "The hook script is missing from the app." }
+        let result = await runTool(URL(fileURLWithPath: "/usr/bin/python3"), [script.path, action])
+        error = result.status == 0 ? nil : Tool.lastError(result, fallback: "The script failed.")
+        check()
+    }
+}
+
+/// The rules most people want.
+struct KeepAwakeSettings: View {
     @Bindable private var keepAwake = KeepAwake.shared
-    @State private var newProcess = ""
-    @State private var hooksMessage: String?
+    private let hooks = ClaudeHooks.shared
+    @State private var askingForHooks = false
 
     var body: some View {
         Form {
-            Section("Keep awake automatically") {
-                Toggle("While a download or conversion is running", isOn: $keepAwake.rules.whileBusy)
-                Toggle("While on AC power", isOn: $keepAwake.rules.whileOnAC)
-                Toggle("While an external display is connected", isOn: $keepAwake.rules.whileExternalDisplay)
-                Toggle("While these apps are running", isOn: $keepAwake.rules.whileApps)
+            Section("Stay awake") {
+                Toggle("While downloading or converting", isOn: $keepAwake.rules.whileBusy)
+                Toggle("While Claude Code is working", isOn: Binding(
+                    get: { keepAwake.rules.whileClaude && hooks.installed },
+                    set: { on in
+                        if on, !hooks.installed { askingForHooks = true } else { keepAwake.rules.whileClaude = on }
+                    }))
+                if let error = hooks.error { Text(error).font(.caption).foregroundStyle(.red) }
+                Toggle("While certain apps are open", isOn: $keepAwake.rules.whileApps)
                 if keepAwake.rules.whileApps {
                     ForEach($keepAwake.rules.apps) { $app in
-                        row(Toggle(app.name, isOn: $app.enabled)) { keepAwake.rules.apps.removeAll { $0.id == app.id } }
+                        ruleRow(Toggle(app.name, isOn: $app.enabled)) { keepAwake.rules.apps.removeAll { $0.id == app.id } }
                     }
                     Button("Add App…") { addApp() }
                 }
-                Toggle("While these processes are running", isOn: $keepAwake.rules.whileProcesses)
+            }
+            Section("Battery") {
+                Toggle("Stop below \(keepAwake.rules.batteryFloor)%", isOn: $keepAwake.rules.batteryFloorEnabled)
+            }
+            Section {
+                PageLink(title: "Advanced", page: .keepAwakeAdvanced)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { hooks.check() }
+        .alert("Let Claude Code report to NotchKit?", isPresented: $askingForHooks) {
+            Button("Add Hooks") {
+                Task {
+                    await hooks.run("install")
+                    if hooks.installed { keepAwake.rules.whileClaude = true }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This adds hooks to ~/.claude/settings.json and keeps a backup of the file next to it. New Claude Code sessions will use them.")
+        }
+    }
+
+    private func addApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard panel.runModal() == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier,
+              !keepAwake.rules.apps.contains(where: { $0.bundleID == bundleID }) else { return }
+        keepAwake.rules.apps.append(.init(bundleID: bundleID, name: url.deletingPathExtension().lastPathComponent))
+    }
+}
+
+@MainActor private func ruleRow(_ toggle: some View, remove: @escaping () -> Void) -> some View {
+    HStack {
+        toggle
+        Spacer()
+        iconButton("minus.circle", "Remove", action: remove)
+    }
+    .padding(.leading, 16)
+}
+
+/// Everything that is there for the few who need it.
+struct KeepAwakeAdvancedSettings: View {
+    @Bindable private var keepAwake = KeepAwake.shared
+    private let hooks = ClaudeHooks.shared
+    @State private var newProcess = ""
+
+    var body: some View {
+        Form {
+            Section("Also stay awake") {
+                Toggle("While plugged in", isOn: $keepAwake.rules.whileOnAC)
+                Toggle("While an external display is connected", isOn: $keepAwake.rules.whileExternalDisplay)
+                Toggle("While certain processes are running", isOn: $keepAwake.rules.whileProcesses)
                 if keepAwake.rules.whileProcesses {
                     ForEach($keepAwake.rules.processes) { $process in
-                        row(Toggle(process.name, isOn: $process.enabled)) { keepAwake.rules.processes.removeAll { $0.id == process.id } }
+                        ruleRow(Toggle(process.name, isOn: $process.enabled)) { keepAwake.rules.processes.removeAll { $0.id == process.id } }
                     }
                     TextField("Add a process name, then Return", text: $newProcess).onSubmit {
                         let name = newProcess.trimmingCharacters(in: .whitespaces)
@@ -143,28 +233,19 @@ struct KeepAwakeSettingsView: View {
                         }
                         newProcess = ""
                     }
-                    Text("Matched against executable names, checked every 10 seconds.").font(.caption).foregroundStyle(.secondary)
                 }
+            }
+
+            Section("Display") {
+                Toggle("Let the screen turn off", isOn: $keepAwake.rules.allowDisplaySleep)
             }
 
             Section("Claude Code") {
-                Toggle("While Claude Code is working", isOn: $keepAwake.rules.whileClaude)
-                Stepper("Stay awake \(keepAwake.rules.claudeGraceMinutes) min after it finishes", value: $keepAwake.rules.claudeGraceMinutes, in: 1...60)
-                Toggle("Play a sound when Claude finishes or needs input", isOn: $keepAwake.rules.claudeSound)
-                HStack {
-                    Button("Install Hooks") { hooks("install") }
-                    Button("Remove Hooks") { hooks("remove") }
-                    Text(hooksMessage ?? "Adds hooks to ~/.claude/settings.json so Claude Code reports to the notch.")
-                        .font(.caption).foregroundStyle(.secondary)
+                Toggle("Play a sound when it finishes or needs you", isOn: $keepAwake.rules.claudeSound)
+                if hooks.installed {
+                    LabeledContent("Hooks in ~/.claude/settings.json") { Button("Remove") { Task { await hooks.run("remove") } } }
                 }
-            }
-
-            Section("Battery and display") {
-                Toggle("Stop keeping awake on battery below \(keepAwake.rules.batteryFloor)%", isOn: $keepAwake.rules.batteryFloorEnabled)
-                if keepAwake.rules.batteryFloorEnabled {
-                    Stepper("Battery level: \(keepAwake.rules.batteryFloor)%", value: $keepAwake.rules.batteryFloor, in: 5...90, step: 5)
-                }
-                Toggle("Allow display sleep while keeping the system awake", isOn: $keepAwake.rules.allowDisplaySleep)
+                if let error = hooks.error { Text(error).font(.caption).foregroundStyle(.red) }
             }
 
             Section("Closed lid") {
@@ -203,32 +284,6 @@ struct KeepAwakeSettingsView: View {
             }
         }
         .formStyle(.grouped)
-    }
-
-    private func row(_ toggle: some View, remove: @escaping () -> Void) -> some View {
-        HStack {
-            toggle
-            Spacer()
-            iconButton("minus.circle", "Remove", action: remove)
-        }
-        .padding(.leading, 16)
-    }
-
-    private func addApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier,
-              !keepAwake.rules.apps.contains(where: { $0.bundleID == bundleID }) else { return }
-        keepAwake.rules.apps.append(.init(bundleID: bundleID, name: url.deletingPathExtension().lastPathComponent))
-    }
-
-    /// Runs the bundled Scripts/claude-hooks.py, the same script the README describes running by hand.
-    private func hooks(_ action: String) {
-        guard let script = Bundle.main.url(forResource: "claude-hooks", withExtension: "py") else { return hooksMessage = "The hook script is missing from the app." }
-        Task {
-            let result = await runTool(URL(fileURLWithPath: "/usr/bin/python3"), [script.path, action])
-            hooksMessage = result.status == 0 ? result.output : Tool.lastError(result, fallback: "The script failed.")
-        }
+        .onAppear { hooks.check() }
     }
 }

@@ -51,6 +51,8 @@ final class NotchController {
     private(set) var notch = CGRect.zero
     /// The collapsed notch is widened to make room for widget indicators.
     private(set) var ears = false
+    /// Over a fullscreen app the closed notch shows no indicators; it still opens under the cursor.
+    private(set) var overFullscreen = false
     /// Height of the tab strip that flanks the notch.
     var stripHeight: CGFloat { max(notch.height, 32) }
 
@@ -162,7 +164,10 @@ final class NotchController {
     }
 
     /// Shows or hides the panel. Call when the active Space or the fullscreen setting changes.
-    func updateVisibility() { place(expanded: expanded) }
+    func updateVisibility() {
+        overFullscreen = inFullscreen
+        place(expanded: expanded)
+    }
 
     private func place(expanded: Bool) {
         let hidden = (!expanded && !drawn && notch.isEmpty)

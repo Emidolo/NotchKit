@@ -57,6 +57,7 @@ final class AskModel {
 
     var question = ""
     private(set) var answer = ""
+    static let missingKey = "Add your OpenAI API key above, then press Return in the question again."
     private(set) var error: String?
     private(set) var task: Task<Void, Never>?
     var model: String = UserDefaults.standard.string(forKey: "askModel") ?? Ask.defaultModel {
@@ -72,7 +73,7 @@ final class AskModel {
         error = nil
         let key = Ask.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else {
-            error = "Add your OpenAI API key in Settings → General."
+            error = AskModel.missingKey
             return
         }
         var request = URLRequest(url: URL(string: "https://api.openai.com/v1/chat/completions")!)
@@ -115,12 +116,15 @@ final class AskModel {
 }
 
 extension Widget {
-    static let ask = Widget(id: "ask", title: "Ask", icon: "sparkles") { AnyView(AskView()) }
+    static let ask = Widget(id: "ask", title: "Ask", icon: "sparkles", needs: "Needs your OpenAI key") { AnyView(AskView()) }
 }
 
 private struct AskView: View {
     @Bindable private var model = AskModel.shared
     @FocusState private var focused: Bool
+    /// The key and model are on show. Opens by itself when a question finds no key; looking any earlier would mean
+    /// reading the keychain, which can ask for permission.
+    @State private var settingUp = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -138,7 +142,9 @@ private struct AskView: View {
                         NSPasteboard.general.setString(model.answer, forType: .string)
                     }
                 }
+                iconButton("key", settingUp ? "Hide key and model" : "Key and model") { settingUp.toggle() }.foregroundStyle(.secondary)
             }
+            if settingUp { AskSettings() }
             if let error = model.error {
                 Text(error).font(.caption).foregroundStyle(.red).help(error)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -155,19 +161,23 @@ private struct AskView: View {
         }
         .controlSize(.small)
         .onAppear { focused = true }
+        .onChange(of: model.error) { if $1 == AskModel.missingKey { settingUp = true } }
     }
 }
 
-/// The Ask rows in Settings → General.
-struct AskSettings: View {
+/// The OpenAI key and model, kept in the widget that uses them.
+private struct AskSettings: View {
     @Bindable private var model = AskModel.shared
     @State private var key = ""
 
     var body: some View {
-        SecureField("OpenAI API key", text: $key, prompt: Text("sk-…"))
-            .onAppear { key = Ask.apiKey }
-            .onChange(of: key) { Ask.apiKey = $1 }
-        TextField("Model", text: $model.model, prompt: Text(Ask.defaultModel))
+        HStack(spacing: 6) {
+            SecureField("OpenAI API key", text: $key, prompt: Text("OpenAI API key (sk-…)"))
+                .onAppear { key = Ask.apiKey }
+                .onChange(of: key) { Ask.apiKey = $1 }
+            TextField("Model", text: $model.model, prompt: Text(Ask.defaultModel)).frame(width: 150)
+        }
+        .textFieldStyle(.roundedBorder)
         Text("The key is stored in your login keychain and sent only to api.openai.com.")
             .font(.caption).foregroundStyle(.secondary)
     }

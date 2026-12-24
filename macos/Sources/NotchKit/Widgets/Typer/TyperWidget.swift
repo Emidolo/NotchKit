@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import SwiftUI
 
 @MainActor extension Widget {
-    static let typer = Widget(id: "typer", title: "Typer", icon: "keyboard", indicator: {
+    static let typer = Widget(id: "typer", title: "Typer", icon: "keyboard", needs: "Needs Accessibility permission", indicator: {
         let typer = TyperModel.shared
         guard typer.armed else { return nil }
         if let progress = typer.progress { return AnyView(ProgressRing(fraction: progress)) }

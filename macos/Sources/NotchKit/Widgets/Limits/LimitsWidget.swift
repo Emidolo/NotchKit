@@ -1,7 +1,7 @@
 import SwiftUI
 
 @MainActor extension Widget {
-    static let limits = Widget(id: "limits", title: "Limits", icon: "gauge.with.dots.needle.33percent") { AnyView(LimitsView()) }
+    static let limits = Widget(id: "limits", title: "Limits", icon: "gauge.with.dots.needle.33percent", needs: "Needs Claude Code or Codex") { AnyView(LimitsView()) }
 }
 
 /// How much of the Claude and Codex subscriptions is used up. Each CLI is asked for its own numbers, so NotchKit

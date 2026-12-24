@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // For checking layouts without a mouse:
         //   open NotchKit.app --args --open [widget id]     starts expanded
         //   open NotchKit.app --args --first-open --open    plays Home's first appearance again
-        //   open NotchKit.app --args --settings [tab]       opens Settings
+        //   open NotchKit.app --args --settings [page]      opens Settings
         //   open NotchKit.app --args --launch-at-login      same as switching it on in Settings
         let arguments = CommandLine.arguments
         if arguments.contains("--first-open") { UserDefaults.standard.removeObject(forKey: "seenHome") }
@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if arguments.contains("--launch-at-login") { Preferences.shared.setLaunchAtLogin(true) }
         if let flag = arguments.firstIndex(of: "--settings") {
-            SettingsWindow.show(tab: arguments.dropFirst(flag + 1).first.flatMap { $0.hasPrefix("--") ? nil : $0 })
+            SettingsWindow.show(arguments.dropFirst(flag + 1).first.flatMap(SettingsPage.init) ?? .main)
         }
     }
 

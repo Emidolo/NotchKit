@@ -7,6 +7,8 @@ struct Widget: Identifiable {
     let title: String
     /// SF Symbol name for the tab.
     let icon: String
+    /// What has to be set up before it works, said before anyone picks it.
+    var needs: String? = nil
     /// Small view shown beside the collapsed notch while the widget has something going on; nil when idle.
     var indicator: (@MainActor () -> AnyView?)? = nil
     let view: () -> AnyView
@@ -102,12 +104,13 @@ final class WidgetStore {
 
     func isOnHome(_ id: String) -> Bool { homeActions.contains { $0.id == id } }
 
-    /// Home holds four; a fifth is refused.
+    /// Home holds four; a fifth is refused. Picking a switched-off widget switches it on.
     func setOnHome(_ id: String, _ on: Bool) {
         var ids = homeActions.map(\.id).filter { $0 != id }
         if on {
             guard ids.count < WidgetStore.homeLimit else { return }
             ids.append(id)
+            if !isEnabled(id) { setEnabled(id, true) }
         }
         home = ids
     }
@@ -121,7 +124,22 @@ final class WidgetStore {
         KeepAwake.shared.evaluate()
     }
 
-    func move(from source: IndexSet, to destination: Int) {
-        order.move(fromOffsets: source, toOffset: destination)
+    /// Everything Home can offer, picked or not.
+    var actions: [Widget] { all.filter { $0.id != Widget.music.id } }
+
+    func moveActions(from source: IndexSet, to destination: Int) {
+        var ids = actions.map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        order = [Widget.music.id] + ids
+    }
+
+    private var musicOnHome = UserDefaults.standard.object(forKey: "musicOnHome") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(musicOnHome, forKey: "musicOnHome") }
+    }
+    var showsMusicOnHome: Bool { musicOnHome && isEnabled(Widget.music.id) }
+
+    func setMusicOnHome(_ on: Bool) {
+        musicOnHome = on
+        if on, !isEnabled(Widget.music.id) { setEnabled(Widget.music.id, true) }
     }
 }

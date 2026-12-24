@@ -6,7 +6,7 @@ struct NotchView: View {
 
     /// Music lights up its own tab, and Home while a song is on show there.
     private var glows: Bool {
-        guard let current = notch.current else { return WidgetStore.shared.isEnabled(Widget.music.id) && !MusicModel.shared.title.isEmpty }
+        guard let current = notch.current else { return WidgetStore.shared.showsMusicOnHome && !MusicModel.shared.title.isEmpty }
         return current.id == Widget.music.id
     }
 
@@ -14,7 +14,7 @@ struct NotchView: View {
         // Reading the indicators here makes this view follow the widgets' progress.
         // ponytail: first indicator left of the notch, the rest share the right; widen the ears if that gets crowded.
         let indicators = WidgetStore.shared.visible.compactMap { $0.indicator?() }
-        let ears = !indicators.isEmpty && (notch.drawn || !notch.notch.isEmpty)
+        let ears = !indicators.isEmpty && !notch.overFullscreen && (notch.drawn || !notch.notch.isEmpty)
         let size = notch.expanded ? notch.expandedSize : notch.collapsedSize(ears: ears)
         let radius: CGFloat = notch.expanded ? 24 : min(10, min(size.width, size.height) / 2)
         // Corners round on the side facing into the screen.

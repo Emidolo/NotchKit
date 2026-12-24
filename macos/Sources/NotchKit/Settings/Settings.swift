@@ -8,8 +8,8 @@ final class Preferences {
     static let shared = Preferences()
     private static let defaults = UserDefaults.standard
 
-    /// The Settings tab on show.
-    var tab = "general"
+    /// The Settings page on show.
+    var page = SettingsPage.main
     /// Seconds the cursor must rest on the notch before it opens.
     var hoverDelay = defaults.double(forKey: "hoverDelay") {
         didSet { Preferences.defaults.set(hoverDelay, forKey: "hoverDelay") }
@@ -68,8 +68,8 @@ func chooseFolder(startingAt directory: URL? = nil) -> URL? {
 enum SettingsWindow {
     private static var window: NSWindow?
 
-    static func show(tab: String? = nil) {
-        if let tab { Preferences.shared.tab = tab }
+    static func show(_ page: SettingsPage = .main) {
+        Preferences.shared.page = page
         if window == nil {
             let created = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
             created.title = "NotchKit Settings"
@@ -85,32 +85,105 @@ enum SettingsWindow {
     }
 }
 
-struct SettingsView: View {
-    @Bindable private var preferences = Preferences.shared
+/// One short page, and a few more behind it.
+enum SettingsPage: String {
+    case main, home, keepAwake, keepAwakeAdvanced
 
-    var body: some View {
-        TabView(selection: $preferences.tab) {
-            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag("general")
-            WidgetSettings().tabItem { Label("Widgets", systemImage: "square.grid.2x2") }.tag("widgets")
-            KeepAwakeSettingsView().tabItem { Label("Keep Awake", systemImage: "cup.and.saucer") }.tag("keepAwake")
+    var title: String {
+        switch self {
+        case .main: "Settings"
+        case .home: "In your notch"
+        case .keepAwake: "Keep Awake"
+        case .keepAwakeAdvanced: "Advanced"
         }
-        .frame(width: 540, height: 620)
+    }
+    var parent: SettingsPage? {
+        switch self {
+        case .main: nil
+        case .home, .keepAwake: .main
+        case .keepAwakeAdvanced: .keepAwake
+        }
     }
 }
 
-private struct GeneralSettings: View {
+struct SettingsView: View {
+    private let preferences = Preferences.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let parent = preferences.page.parent {
+                HStack {
+                    Button { preferences.page = parent } label: {
+                        Label(parent.title, systemImage: "chevron.left").contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                    .keyboardShortcut("[", modifiers: .command)
+                    .accessibilityLabel("Back to \(parent.title)")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(preferences.page.title).font(.headline)
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                }
+                .padding(.horizontal, 20).padding(.top, 14)
+            }
+            switch preferences.page {
+            case .main: MainSettings()
+            case .home: HomeSettings()
+            case .keepAwake: KeepAwakeSettings()
+            case .keepAwakeAdvanced: KeepAwakeAdvancedSettings()
+            }
+        }
+        .frame(width: 460, height: 560)
+    }
+}
+
+/// A row that leads to another page.
+struct PageLink: View {
+    let title: String
+    var detail = ""
+    let page: SettingsPage
+
+    var body: some View {
+        Button { Preferences.shared.page = page } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                Spacer()
+                Text(detail).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct MainSettings: View {
     @Bindable private var preferences = Preferences.shared
     @Bindable private var notch = NotchController.shared
-    @Bindable private var converter = ConverterModel.shared
     @Bindable private var youTube = YouTubeModel.shared
     @Bindable private var lyrics = LyricsModel.shared
-    @Bindable private var look = MusicLook.shared
+    private let store = WidgetStore.shared
+    private let look = MusicLook.shared
+    /// The notch now stays quiet over fullscreen apps by itself. Whoever had hidden it completely can still bring it back.
+    @State private var hadHidden = Preferences.shared.hideInFullscreen
 
     var body: some View {
         Form {
-            Section("Notch") {
-                Slider(value: $preferences.hoverDelay, in: 0...1, step: 0.05) {
-                    Text("Open after hovering for \(preferences.hoverDelay, format: .number.precision(.fractionLength(2))) s")
+            Section {
+                PageLink(title: "In your notch", detail: "\(store.homeActions.count) of \(WidgetStore.homeLimit)", page: .home)
+                PageLink(title: "Keep awake automatically", detail: KeepAwake.shared.automaticSummary, page: .keepAwake)
+            }
+
+            Section("General") {
+                Toggle("Launch at login", isOn: Binding(get: { preferences.launchAtLogin }, set: { preferences.setLaunchAtLogin($0) }))
+                if let error = preferences.launchAtLoginError {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                } else if !Bundle.main.bundlePath.hasPrefix("/Applications/") {
+                    Text("Move NotchKit to Applications first, so your Mac can find it at login.").font(.caption).foregroundStyle(.secondary)
+                }
+                LabeledContent("Shortcut") { ShortcutRecorder() }
+                if preferences.shortcutEnabled, preferences.shortcutRefused {
+                    Text("macOS refused this shortcut. Another app is probably using it; record a different one.")
+                        .font(.caption).foregroundStyle(.red)
                 }
                 Picker("Position", selection: $notch.edge) {
                     Text("Top").tag(NotchGeometry.Edge.top)
@@ -118,82 +191,41 @@ private struct GeneralSettings: View {
                     Text("Left").tag(NotchGeometry.Edge.left)
                     Text("Right").tag(NotchGeometry.Edge.right)
                 }
-                Picker("Panel height", selection: $notch.panelHeight) {
-                    Text("Compact").tag(160.0)
-                    Text("Regular").tag(220.0)
-                    Text("Tall").tag(300.0)
-                }
-                Toggle("Hide over fullscreen apps", isOn: $preferences.hideInFullscreen)
-                Toggle("Keyboard shortcut to open the notch", isOn: $preferences.shortcutEnabled)
-                if preferences.shortcutEnabled {
-                    LabeledContent("Shortcut") { ShortcutRecorder() }
-                    if preferences.shortcutRefused {
-                        Text("macOS refused this shortcut. Another app is probably using it; record a different one.")
-                            .font(.caption).foregroundStyle(.red)
-                    }
-                }
-            }
-
-            Section("Startup") {
-                Toggle("Launch at login", isOn: Binding(get: { preferences.launchAtLogin }, set: { preferences.setLaunchAtLogin($0) }))
-                Text(preferences.launchAtLoginError ?? "Registers the copy of NotchKit that is running now, so keep it in /Applications.")
-                    .font(.caption).foregroundStyle(preferences.launchAtLoginError == nil ? Color.secondary : Color.red)
-            }
-
-            Section("Folders") {
-                LabeledContent("Converted files") {
-                    Text(converter.outputDirectory?.path ?? "Next to the original").lineLimit(1).truncationMode(.head)
-                    Button("Choose…") { if let url = chooseFolder(startingAt: converter.outputDirectory) { converter.outputDirectory = url } }
-                    if converter.outputDirectory != nil { Button("Reset") { converter.outputDirectory = nil } }
-                }
-                LabeledContent("Downloads") {
-                    Text(youTube.directory.path).lineLimit(1).truncationMode(.head)
-                    Button("Choose…") { if let url = chooseFolder(startingAt: youTube.directory) { youTube.directory = url } }
-                }
-            }
-
-            Section("Clipboard") {
-                Toggle("Offer a download when a YouTube link is copied", isOn: $youTube.detectClipboard)
+                if hadHidden { Toggle("Hide completely over fullscreen apps", isOn: $preferences.hideInFullscreen) }
             }
 
             Section("Music") {
-                Picker("Glow", selection: $look.glow) {
-                    Text("From the cover").tag(MusicLook.Glow.cover)
-                    Text("One color").tag(MusicLook.Glow.color)
-                    Text("Off").tag(MusicLook.Glow.off)
+                Toggle(isOn: $lyrics.enabled) {
+                    Text("Lyrics")
+                    Text("Sends the title and artist to lrclib.net.")
                 }
-                if look.glow == .color { ColorPicker("Glow color", selection: $look.glowColor, supportsOpacity: false) }
-                if look.glow != .off {
-                    Slider(value: $look.glowStrength, in: 0.2...1) { Text("Glow strength") }
-                    Toggle("Glow moves", isOn: $look.glowMoves)
-                }
-                Toggle("Show lyrics", isOn: $lyrics.enabled)
-                Picker("Lyrics size", selection: $look.lyricsSize) {
-                    Text("Small").tag(14.0)
-                    Text("Medium").tag(17.0)
-                    Text("Large").tag(21.0)
-                }
-                Toggle("Blur the lines that aren't being sung", isOn: $look.blurLyrics)
-                Text("Looks up the song that is playing, by title and artist, on lrclib.net while the Music tab is open.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Glow", isOn: Binding(get: { look.glow != .off }, set: { look.glow = $0 ? .cover : .off }))
             }
 
-            Section("Ask") { AskSettings() }
+            Section("Downloads") {
+                Toggle("Offer when I copy a YouTube link", isOn: $youTube.detectClipboard)
+                LabeledContent("Save to") {
+                    Button(youTube.directory.lastPathComponent) {
+                        if let url = chooseFolder(startingAt: youTube.directory) { youTube.directory = url }
+                    }
+                    .help(youTube.directory.path)
+                }
+            }
         }
         .formStyle(.grouped)
     }
 }
 
-/// Click, then press the new combination. Esc cancels.
+/// Click, then press the new combination. Delete turns the shortcut off, Esc cancels.
 private struct ShortcutRecorder: View {
     private let preferences = Preferences.shared
     @State private var monitor: Any?
 
     var body: some View {
-        Button(monitor == nil ? preferences.shortcut.label : "Press a shortcut…") {
+        Button(monitor != nil ? "Press a shortcut…" : preferences.shortcutEnabled ? preferences.shortcut.label : "None") {
             monitor == nil ? start() : stop()
         }
-        .help("Click, then press the keys. Needs ⌘, ⌥ or ⌃. Esc cancels.")
+        .help("Click, then press the keys. Needs ⌘, ⌥ or ⌃. Delete turns it off, Esc cancels.")
         .onDisappear(perform: stop)
     }
 
@@ -201,8 +233,14 @@ private struct ShortcutRecorder: View {
         // Only sees keys while this window has focus, and swallows them so they don't type anywhere.
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             MainActor.assumeIsolated {
-                if let shortcut = Shortcut(event: event) { preferences.shortcut = shortcut }
-                if event.keyCode == 53 || Shortcut(event: event) != nil { stop() }
+                let shortcut = Shortcut(event: event)
+                if let shortcut {
+                    preferences.shortcut = shortcut
+                    preferences.shortcutEnabled = true
+                } else if event.keyCode == 51 {
+                    preferences.shortcutEnabled = false
+                }
+                if shortcut != nil || [51, 53].contains(event.keyCode) { stop() }
             }
             return nil
         }
@@ -214,34 +252,43 @@ private struct ShortcutRecorder: View {
     }
 }
 
-private struct WidgetSettings: View {
-    private let store = WidgetStore.shared
+/// Picks and orders what Home offers. The rest stays in the notch's tools menu.
+private struct HomeSettings: View {
+    @Bindable private var store = WidgetStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            List {
-                ForEach(store.all) { widget in
-                    HStack {
-                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
-                        Image(systemName: widget.icon).frame(width: 22)
-                        Text(widget.title)
-                        Spacer()
-                        if widget.id != Widget.music.id {
-                            Toggle("On Home", isOn: Binding(get: { store.isOnHome(widget.id) }, set: { store.setOnHome(widget.id, $0) }))
-                                .toggleStyle(.checkbox)
-                                .disabled(!store.isEnabled(widget.id) || (!store.isOnHome(widget.id) && store.homeActions.count >= WidgetStore.homeLimit))
-                        }
-                        Toggle(widget.title, isOn: Binding(get: { store.isEnabled(widget.id) }, set: { store.setEnabled(widget.id, $0) }))
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                    }
-                    .padding(.vertical, 2)
-                }
-                .onMove { store.move(from: $0, to: $1) }
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: Binding(get: { store.showsMusicOnHome }, set: { store.setMusicOnHome($0) })) {
+                Label("Now playing", systemImage: Widget.music.icon).frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text("Home shows up to four, in this order; drag to change it. A widget that is switched off also stops working in the background.")
+            .toggleStyle(.switch)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+
+            List {
+                ForEach(store.actions) { widget in
+                    let on = store.isOnHome(widget.id)
+                    let full = !on && store.homeActions.count >= WidgetStore.homeLimit
+                    HStack(spacing: 10) {
+                        Image(systemName: widget.icon).frame(width: 22)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(widget.title)
+                            if let needs = widget.needs { Text(needs).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        Toggle(widget.title, isOn: Binding(get: { on }, set: { store.setOnHome(widget.id, $0) }))
+                            .labelsHidden().toggleStyle(.switch).disabled(full)
+                            .help(full ? "Turn one off first" : "")
+                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 34)
+                }
+                .onMove { store.moveActions(from: $0, to: $1) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Text("Choose up to \(WidgetStore.homeLimit) and drag to order them. The others stay in the notch’s tools menu.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .padding()
+        .padding(20)
     }
 }

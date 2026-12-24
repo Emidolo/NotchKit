@@ -40,3 +40,11 @@ private func key(_ characters: String, code: Int, _ flags: NSEvent.ModifierFlags
     let ids = Set(WidgetStore.registry.map(\.id))
     #expect(WidgetStore.defaultHome(hasAgents: true).allSatisfy(ids.contains))
 }
+
+@Test func everySettingsPageLeadsBackToTheFirst() {
+    for page in [SettingsPage.home, .keepAwake, .keepAwakeAdvanced] {
+        var step = page, hops = 0
+        while let parent = step.parent, hops < 5 { step = parent; hops += 1 }
+        #expect(step == .main)
+    }
+}

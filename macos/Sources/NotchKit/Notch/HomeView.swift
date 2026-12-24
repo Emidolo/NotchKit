@@ -22,7 +22,7 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay {
                 if actions.isEmpty {
-                    EmptyHint(icon: "square.grid.2x2", title: "Nothing here yet", detail: "Choose what shows up in Settings → Widgets.")
+                    EmptyHint(icon: "square.grid.2x2", title: "Nothing here yet", detail: "Choose what shows up in Settings → In your notch.")
                 }
             }
         }
@@ -35,14 +35,14 @@ struct HomeView: View {
             if !Task.isCancelled { UserDefaults.standard.set(true, forKey: "seenHome") }
         }
         .task {
-            while store.isEnabled(Widget.music.id), !Task.isCancelled {
+            while store.showsMusicOnHome, !Task.isCancelled {
                 await music.refresh()
                 try? await Task.sleep(for: .seconds(5))
             }
         }
     }
 
-    private var showsMusic: Bool { store.isEnabled(Widget.music.id) && music.player != nil && !music.title.isEmpty }
+    private var showsMusic: Bool { store.showsMusicOnHome && music.player != nil && !music.title.isEmpty }
 
     private func arrival(_ index: Int) -> Arrival {
         Arrival(shown: revealed || reduceMotion, delay: 0.2 + 0.14 * Double(index))
