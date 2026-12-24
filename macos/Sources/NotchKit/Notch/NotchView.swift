@@ -4,10 +4,10 @@ struct NotchView: View {
     let notch: NotchController
     @State private var dropTargeted = false
 
-    /// Music lights up its own tab, and Home while a song is on show there.
+    /// The song's colors are behind every page, so going from one to another doesn't change the room you're in.
     private var glows: Bool {
-        guard let current = notch.current else { return WidgetStore.shared.showsMusicOnHome && !MusicModel.shared.title.isEmpty }
-        return current.id == Widget.music.id
+        let store = WidgetStore.shared
+        return !MusicModel.shared.title.isEmpty && (store.showsMusicOnHome || notch.current?.id == Widget.music.id)
     }
 
     var body: some View {
