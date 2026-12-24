@@ -60,7 +60,7 @@ struct EmptyHint: View {
 final class WidgetStore {
     static let shared = WidgetStore()
     /// The central widget list: everything the app has, in default order. A new widget is added here.
-    static let registry: [Widget] = [.music, .youTube, .converter, .keepAwake, .limits, .ask, .typer, .wallpaper]
+    static let registry: [Widget] = [.music, .youTube, .converter, .keepAwake, .calendar, .limits, .ask, .typer, .wallpaper]
         + (VoiceModel.available ? [.voice] : [])
 
     private(set) var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "widgetOrder") } }
@@ -91,9 +91,9 @@ final class WidgetStore {
         return Array(all.filter { $0.id != Widget.music.id && chosen.contains($0.id) }.prefix(WidgetStore.homeLimit))
     }
 
-    /// The three that need no account or permission, and the limits for those who have some.
+    /// The three that need no account or permission, then the limits for those who have some, or the calendar.
     nonisolated static func defaultHome(hasAgents: Bool) -> [String] {
-        ["youtube", "converter", "keepAwake"] + (hasAgents ? ["limits"] : [])
+        ["youtube", "converter", "keepAwake"] + (hasAgents ? ["limits"] : ["calendar"])
     }
 
     private static let hasAgents = Tool.find("claude") != nil || Tool.find("codex") != nil

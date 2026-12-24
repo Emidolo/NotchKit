@@ -19,6 +19,7 @@ NotchKit stopped in October as a row of tabs behind the notch. It worked, and yo
 - **A new opening.** The notch swells when you touch it, then opens like one piece of black glass, in 0.55 seconds. The cover of your song colors the glass, on every page.
 - **Drop on a format.** Drag a file up and the notch offers the formats that suit it. Let go on one and it is converted, next to the original, at its original size.
 - **Notices.** The closed notch tells you when a song starts, a file is ready, the charger is in, the battery is low or your headphones connect. Move up to a finished file's notice and it opens that tool. Quiet over fullscreen apps.
+- **Your next event.** Home says what is coming up and when. Ten minutes before, the notch tells you and counts down beside the camera, and if there is a video call you join it with one click. Your events never leave your Mac.
 - **All tools** on one page, a click away from anywhere.
 
 ### New on Mac and Windows

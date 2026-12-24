@@ -113,12 +113,14 @@ struct HomeRow: View {
 
     var body: some View {
         let scale = notch.homeScale
-        let highlighted = widget.id == Widget.youTube.id && YouTubeModel.shared.prompt != nil
+        let highlighted = (widget.id == Widget.youTube.id && YouTubeModel.shared.prompt != nil) || (widget.id == Widget.calendar.id && call != nil)
         Button(action: act) {
             HStack(spacing: 10 * scale) {
                 Image(systemName: widget.icon).font(.system(size: 14 * scale, weight: .medium)).frame(width: 20 * scale)
                 if widget.id == Widget.limits.id {
                     LimitsSummary(scale: scale)
+                } else if widget.id == Widget.calendar.id {
+                    NextEvent(scale: scale)
                 } else {
                     Text(HomeRow.phrase(widget)).font(.system(size: HomeRow.fontSize * scale, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                 }
@@ -135,8 +137,15 @@ struct HomeRow: View {
         .animation(.smooth(duration: 0.15), value: hovering)
     }
 
-    /// Keep Awake is a switch you flip right here; everything else opens its widget.
+    /// The next event, when its video call is there to join.
+    private var call: Upcoming? {
+        let model = CalendarModel.shared, now = model.checked
+        return Agenda.next(model.events, now: now).flatMap { Agenda.canJoin($0, now: now) ? $0 : nil }
+    }
+
+    /// Keep Awake is a switch you flip right here and a video call is joined; everything else opens its widget.
     private func act() {
+        if widget.id == Widget.calendar.id, let call { return CalendarModel.shared.join(call) }
         let keepAwake = KeepAwake.shared
         guard widget.id == Widget.keepAwake.id else { return notch.show(widget) }
         if keepAwake.manualUntil != nil {

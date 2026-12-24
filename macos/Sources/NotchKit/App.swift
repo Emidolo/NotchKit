@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if VoiceModel.available { VoiceModel.shared.start() }
         Preferences.shared.applyShortcut()
         Notices.start()
+        CalendarModel.shared.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
 

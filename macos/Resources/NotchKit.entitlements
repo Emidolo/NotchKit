@@ -4,5 +4,7 @@
 <dict>
 	<!-- Under the hardened runtime, controlling Spotify and Music needs this. -->
 	<key>com.apple.security.automation.apple-events</key><true/>
+	<!-- And so does reading the calendar. -->
+	<key>com.apple.security.personal-information.calendars</key><true/>
 </dict>
 </plist>

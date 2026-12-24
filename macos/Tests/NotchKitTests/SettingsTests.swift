@@ -35,7 +35,7 @@ private func key(_ characters: String, code: Int, _ flags: NSEvent.ModifierFlags
 }
 
 @MainActor @Test func homeOffersWhatWorksWithoutSetup() {
-    #expect(WidgetStore.defaultHome(hasAgents: false) == ["youtube", "converter", "keepAwake"])
+    #expect(WidgetStore.defaultHome(hasAgents: false) == ["youtube", "converter", "keepAwake", "calendar"])
     #expect(WidgetStore.defaultHome(hasAgents: true).count == WidgetStore.homeLimit)
     let ids = Set(WidgetStore.registry.map(\.id))
     #expect(WidgetStore.defaultHome(hasAgents: true).allSatisfy(ids.contains))

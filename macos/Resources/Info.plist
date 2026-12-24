@@ -20,6 +20,7 @@
 	<key>LSUIElement</key><true/>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>NSAppleEventsUsageDescription</key><string>NotchKit controls playback and volume in Spotify and Music.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key><string>NotchKit shows your next event and tells you before it starts. Your events never leave this Mac.</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

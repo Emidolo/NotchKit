@@ -6,7 +6,7 @@ A native macOS app that lives in the MacBook notch. Move up to the notch (or pre
 
 **Home** shows Now playing with previous, play-pause and next, beside up to four actions you choose in Settings → **In your notch**. They act on the spot when they can: Keep Awake switches on, Limits shows its bars. The grid at the top right is **All tools**, the gear is **Settings**, and the arrow at the top left goes back. The notch remembers the page you were on for 30 seconds, then opens on Home again.
 
-**Notices**: the closed notch says in one line when a song starts, a conversion or download finishes, the charger is plugged in, the battery reaches 20% and 10%, or headphones connect. It stays quiet over fullscreen apps, and Settings → **Notices** switches it off.
+**Notices**: the closed notch says in one line when a song starts, an event is ten minutes away, a conversion or download finishes, the charger is plugged in, the battery reaches 20% and 10%, or headphones connect. It stays quiet over fullscreen apps, and Settings → **Notices** switches it off.
 
 The glass behind every page takes its colors from the song's cover (Settings → **Glow**).
 
@@ -24,9 +24,10 @@ The glass behind every page takes its colors from the song's cover (Settings →
 - **Keep Awake** — keeps the Mac awake until turned off, for a set time, or automatically: while chosen apps or processes run, while this app is converting or downloading, on AC power, with an external display, or while Claude Code is working. Stops on low battery. Optional closed-lid mode.
 - **Ask** — type a question, press Return, and the answer streams in. One question at a time, no chat history. Uses the OpenAI API with your own key (the key button beside the question), which is stored in the login keychain.
 - **Typer** — switch it on, copy text, click where it should go, and three seconds later it is typed there key by key (for fields that refuse paste). Esc stops it. Three speeds.
+- **Calendar** — your next event on Home, and today's and tomorrow's on its page, read from the Mac's own calendar (which can include Google and Outlook accounts). Ten minutes before an event starts the notch says so and counts down. Zoom, Meet, Teams, Webex, FaceTime and Whereby links in an event can be joined with one click. All-day and declined events are left out. Nothing is stored or sent.
 - **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when it comes on screen, on Home or on its own page, then every minute while it stays there.
 
-While the notch is closed, small indicators beside it show conversion and download progress, a keep-awake countdown, Claude Code's status, and a pause mark when you paused the wallpaper.
+While the notch is closed, small indicators beside it show conversion and download progress, the minutes until an event, a keep-awake countdown, Claude Code's status, and a pause mark when you paused the wallpaper.
 
 ## Build and run
 
@@ -79,6 +80,7 @@ NotchKit looks in `/opt/homebrew/bin` and `/usr/local/bin`. When a tool is missi
 |---|---|---|
 | "NotchKit wants to control Spotify / Music" | first time the Music widget talks to a player | playback control goes through AppleScript |
 | Administrator password | only if you install the closed-lid helper | see below |
+| Calendars | when you click "Show my calendar" | showing your events and telling you before they start |
 | Accessibility | first time you switch Typer on | typing into other apps means posting key events |
 
 Nothing else: no Screen Recording, no Full Disk Access. An ad hoc signed build (plain `make app`) is a new app to macOS after every rebuild, so Accessibility has to be granted again.
@@ -130,7 +132,7 @@ Sources/NotchKit/
   Notch/               the notch: geometry, window, opening and closing, Home, tiles, file drops, notices
   Widgets/
     Widget.swift       the Widget type and WidgetStore.registry, the central list
-    Music/ Converter/ YouTube/ Wallpaper/ KeepAwake/ Ask/ Typer/ Limits/     one folder per widget: view + view model
+    Music/ Converter/ YouTube/ Wallpaper/ KeepAwake/ Calendar/ Ask/ Typer/ Limits/     one folder per widget: view + view model
   Shared/              running external tools, the global shortcut, the clipboard check
   Settings/            the Settings pages
 Scripts/claude-hooks.py
