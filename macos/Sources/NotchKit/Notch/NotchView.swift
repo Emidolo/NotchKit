@@ -4,6 +4,12 @@ struct NotchView: View {
     let notch: NotchController
     @State private var dropTargeted = false
 
+    /// Light caught on the glass edge, fading out before the screen's own edge.
+    private var rim: LinearGradient {
+        LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .white.opacity(0.28), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
     /// The song's colors are behind every page, so going from one to another doesn't change the room you're in.
     private var glows: Bool {
         let store = WidgetStore.shared
@@ -29,11 +35,15 @@ struct NotchView: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: r([.top, .left]), bottomLeadingRadius: r([.bottom, .left]),
                                            bottomTrailingRadius: r([.bottom, .right]), topTrailingRadius: r([.top, .right]), style: .continuous)
         ZStack(alignment: .top) {
-            shape.fill(.black)
-                .overlay {
-                    if notch.expanded, glows { GlowView().transition(.opacity) }
+            // Closed, it is as black as the camera notch it hides behind; open, it turns to glass.
+            ZStack {
+                if notch.expanded {
+                    GlassBackground(strip: notch.edge == .top ? notch.stripHeight : 0, tinted: glows)
                 }
-                .clipShape(shape)
+                Color.black.opacity(notch.expanded ? 0 : 1)
+            }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(rim, lineWidth: 1).opacity(notch.expanded ? 1 : 0) }
             if notch.expanded {
                 ExpandedView(notch: notch).transition(.opacity)
             } else if ears && notch.drawn {
