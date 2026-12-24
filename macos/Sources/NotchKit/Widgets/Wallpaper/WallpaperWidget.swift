@@ -184,10 +184,8 @@ struct WallpaperView: View {
                     Link("github.com/Emidolo/MacWall", destination: MacWall.repository).font(.caption)
                 }
             } else if !model.isRunning {
-                VStack(spacing: 6) {
-                    EmptyHint(icon: "photo", title: "MacWall isn't running", detail: "Launch it to control your wallpaper from here.")
-                    Button("Launch MacWall") { model.launch() }
-                }
+                TileGrid(tiles: [Tile(title: "Open MacWall", icon: "photo") { model.launch() }],
+                         scale: NotchController.shared.homeScale, note: "It has to be running to change your wallpaper from here")
             } else {
                 HStack(alignment: .top, spacing: 14) {
                     nowShowing.frame(width: 230)

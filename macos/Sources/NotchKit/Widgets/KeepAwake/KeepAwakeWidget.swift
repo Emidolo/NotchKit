@@ -46,67 +46,33 @@ extension ClaudeEvent {
     }
 }
 
+/// Stay awake for how long. The tile in use is white; pressing it again stops.
 struct KeepAwakeView: View {
-    @Bindable private var keepAwake = KeepAwake.shared
-    @State private var customMinutes = ""
+    private let keepAwake = KeepAwake.shared
 
     var body: some View {
-        HStack(spacing: 14) {
-            Button {
-                if keepAwake.manualUntil == nil { keepAwake.turnOn(minutes: nil) } else { keepAwake.turnOff() }
-            } label: {
-                Image(systemName: keepAwake.isActive ? "cup.and.saucer.fill" : "cup.and.saucer")
-                    .font(.system(size: 24))
-                    .frame(width: 60, height: 60)
-                    .background(keepAwake.isActive ? Color.orange.opacity(0.85) : Color.white.opacity(0.1), in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help(keepAwake.manualUntil == nil ? "Keep awake until turned off" : "Stop keeping awake")
-            .accessibilityLabel(keepAwake.manualUntil == nil ? "Keep awake" : "Stop keeping awake")
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(keepAwake.isActive ? "Keeping awake" : "Sleep allowed").font(.headline)
-                    if let until = keepAwake.manualUntil, until != .distantFuture {
-                        Text(until, style: .timer).font(.headline.monospacedDigit()).foregroundStyle(.orange)
-                    }
-                }
-                Text(detail).font(.caption).foregroundStyle(keepAwake.blocked == nil ? Color.secondary : Color.orange).lineLimit(1)
-                    .help(keepAwake.reasons.joined(separator: "\n"))
-                HStack(spacing: 4) {
-                    ForEach([15, 30, 60, 120], id: \.self) { minutes in
-                        Button(minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h") { keepAwake.turnOn(minutes: minutes) }
-                            .help("Keep awake for \(minutes) minutes")
-                    }
-                    TextField("min", text: $customMinutes)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 44)
-                        .onSubmit {
-                            if let minutes = Int(customMinutes), (1...1440).contains(minutes) { keepAwake.turnOn(minutes: minutes) }
-                            customMinutes = ""
-                        }
-                        .help("Custom duration in minutes, then Return")
-                }
-                if let claude = keepAwake.claude?.event {
-                    Label(claude.label, systemImage: claude.symbol).font(.caption).foregroundStyle(claude.color)
-                }
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 8) {
-                Toggle("Allow display sleep", isOn: $keepAwake.rules.allowDisplaySleep)
-                    .help("Keep the system awake but let the screen turn off.")
-                Button("Rules…") { NotchController.shared.show(SettingsPage.keepAwake) }
-                    .help("Automatic rules, closed-lid mode, Claude Code and the session log")
-            }
-        }
-        .controlSize(.small)
+        let notch = NotchController.shared
+        TileGrid(tiles: [until("Until I stop", "infinity", nil), until("15 min", "clock", 15), until("30 min", "clock", 30), until("1 hour", "clock", 60),
+                         until("2 hours", "clock", 120), until("5 hours", "clock", 300),
+                         Tile(title: "Screen off", icon: "moon", on: keepAwake.rules.allowDisplaySleep, hint: "The Mac stays awake, but its screen can turn off") {
+                             keepAwake.rules.allowDisplaySleep.toggle()
+                         },
+                         Tile(title: "Automatic", icon: "wand.and.stars", leads: true, hint: "Choose when your Mac stays awake by itself") {
+                             notch.show(SettingsPage.keepAwake)
+                         }],
+                 scale: notch.homeScale, note: status, problem: keepAwake.blocked)
     }
 
-    private var detail: String {
-        if let blocked = keepAwake.blocked { return blocked }
-        guard let first = keepAwake.reasons.first else { return "Turn on, or pick a duration." }
-        return keepAwake.reasons.count > 1 ? "\(first) (+\(keepAwake.reasons.count - 1) more)" : first
+    private func until(_ title: String, _ icon: String, _ minutes: Int?) -> Tile {
+        let on = keepAwake.manualUntil != nil && keepAwake.manualMinutes == minutes
+        return Tile(title: title, icon: icon, on: on) { if on { keepAwake.turnOff() } else { keepAwake.turnOn(minutes: minutes) } }
+    }
+
+    private var status: String {
+        if let until = keepAwake.manualUntil, until != .distantFuture { return "Awake until \(until.formatted(date: .omitted, time: .shortened))" }
+        if let claude = keepAwake.claude?.event, claude != .working { return claude.label }
+        guard let first = keepAwake.reasons.first else { return "Your Mac sleeps as usual" }
+        return "Awake: " + first + (keepAwake.reasons.count > 1 ? " and \(keepAwake.reasons.count - 1) more" : "")
     }
 }
 

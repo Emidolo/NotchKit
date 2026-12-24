@@ -94,8 +94,8 @@ private struct LimitsView: View {
 
     private func column(_ name: String, _ answer: LimitsAnswer) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(name).font(.callout.weight(.semibold))
+            VStack(alignment: .leading, spacing: 9) {
+                Text(name).font(.system(size: 15, weight: .semibold))
                 ForEach(answer.limits, id: \.name) { row($0) }
                 if let error = answer.error {
                     Text(error).font(.caption).foregroundStyle(.orange)
@@ -109,14 +109,14 @@ private struct LimitsView: View {
     }
 
     private func row(_ limit: Limit) -> some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 5) {
             HStack {
-                Text(limit.name).font(.caption)
+                Text(limit.name).font(.system(size: 13, weight: .medium))
                 Spacer()
                 Text("\(Int(limit.used.rounded()))% used" + (limit.resets.isEmpty ? "" : " · resets \(limit.resets)"))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
             }
-            .lineLimit(1)
+            .lineLimit(1).minimumScaleFactor(0.85)
             LimitBar(limit: limit)
         }
         .accessibilityElement(children: .combine)

@@ -154,6 +154,8 @@ final class KeepAwake {
     }
     /// When the manual session ends; `.distantFuture` means until turned off. nil: no manual session.
     private(set) var manualUntil: Date?
+    /// How long that session was asked for; nil for until turned off.
+    private(set) var manualMinutes: Int?
     /// Why the Mac is being kept awake. Empty: it isn't.
     private(set) var reasons: [String] = []
     /// What stopped keep-awake although something asked for it (low battery).
@@ -206,6 +208,7 @@ final class KeepAwake {
     /// nil keeps awake until turned off.
     func turnOn(minutes: Int?) {
         manualTask?.cancel()
+        manualMinutes = minutes
         manualUntil = minutes.map { Date().addingTimeInterval(Double($0) * 60) } ?? .distantFuture
         if let minutes {
             manualTask = Task {

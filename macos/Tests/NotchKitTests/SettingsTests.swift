@@ -54,3 +54,7 @@ private func key(_ characters: String, code: Int, _ flags: NSEvent.ModifierFlags
     #expect(WidgetStore.placing("youtube", after: ["converter", "keepAwake"], in: order) == ["music", "converter", "keepAwake", "youtube", "ask"])
     #expect(WidgetStore.placing("ask", after: [], in: order) == ["music", "ask", "youtube", "converter", "keepAwake"])
 }
+
+@MainActor @Test func oldTyperSpeedsFindTheirTile() {
+    #expect([5, 40, 60, 200].map(TyperView.nearest) == [15, 40, 40, 120])
+}

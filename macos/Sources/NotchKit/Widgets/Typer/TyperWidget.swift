@@ -64,7 +64,7 @@ final class TyperModel {
         note = nil
         // Posting keys to other apps needs the Accessibility permission; this shows the system prompt the first time.
         if on, !AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) {
-            note = "Allow NotchKit in System Settings → Privacy & Security → Accessibility, then turn this on again."
+            note = "Allow NotchKit in System Settings → Accessibility, then turn this on again"
             return
         }
         armed = on
@@ -125,50 +125,30 @@ final class TyperModel {
     }
 }
 
+/// On or off, and how fast. While it types, the first tile stops it.
 struct TyperView: View {
-    @Bindable private var typer = TyperModel.shared
+    private let typer = TyperModel.shared
+    static let speeds: [(title: String, icon: String, rate: Double)] = [("Slow", "tortoise", 15), ("Normal", "figure.walk", 40), ("Fast", "hare", 120)]
+
+    /// The speed used to be a slider, so a saved one can be anything.
+    static func nearest(_ rate: Double) -> Double {
+        speeds.map(\.rate).min { abs($0 - rate) < abs($1 - rate) }!
+    }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Button { typer.setArmed(!typer.armed) } label: {
-                Image(systemName: typer.armed ? "keyboard.fill" : "keyboard")
-                    .font(.system(size: 24))
-                    .frame(width: 60, height: 60)
-                    .background(typer.armed ? Color.orange.opacity(0.85) : Color.white.opacity(0.1), in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help(typer.armed ? "Stop typing copied text" : "Type whatever is copied next")
-            .accessibilityLabel(typer.armed ? "Turn Typer off" : "Turn Typer on")
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(headline).font(.headline)
-                    if typer.countdown != nil || typer.progress != nil {
-                        Button("Stop") { typer.stop() }.help("Stop this text. Esc does the same.")
-                    }
-                }
-                Text(typer.note ?? detail).font(.caption).foregroundStyle(typer.note == nil ? Color.secondary : Color.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                Slider(value: $typer.charactersPerSecond, in: 5...200) {
-                    Text("\(Int(typer.charactersPerSecond)) characters a second").font(.caption).monospacedDigit()
-                }
-                .frame(maxWidth: 320)
-            }
-            Spacer(minLength: 0)
-        }
-        .controlSize(.small)
+        let busy = typer.countdown != nil || typer.progress != nil
+        TileGrid(tiles: [
+            busy ? Tile(title: "Stop", icon: "stop.fill", on: true, hint: "Esc does the same") { typer.stop() }
+                : Tile(title: "Type copies", icon: "keyboard", on: typer.armed) { typer.setArmed(!typer.armed) },
+        ] + Self.speeds.map { speed in
+            Tile(title: speed.title, icon: speed.icon, on: Self.nearest(typer.charactersPerSecond) == speed.rate,
+                 hint: "\(Int(speed.rate)) characters a second") { typer.charactersPerSecond = speed.rate }
+        }, scale: NotchController.shared.homeScale, note: status, problem: typer.note, oneRow: true)
     }
 
-    private var headline: String {
-        if let countdown = typer.countdown { return "Typing in \(countdown)…" }
-        if let progress = typer.progress { return "Typing… \(Int(progress * 100))%" }
-        return typer.armed ? "Waiting for a copy" : "Off"
-    }
-
-    private var detail: String {
-        typer.armed
-            ? "Copy text, click where it should go, and it is typed after \(TyperModel.delay) seconds. Esc stops it."
-            : "Turn on, then copy text to have it typed wherever the cursor is."
+    private var status: String {
+        if let countdown = typer.countdown { return "Click where it should go. Typing in \(countdown)…" }
+        if let progress = typer.progress { return "Typing, \(Int(progress * 100))%" }
+        return typer.armed ? "Copy some text, then click where it should go" : "Types what you copy wherever pasting doesn’t work"
     }
 }

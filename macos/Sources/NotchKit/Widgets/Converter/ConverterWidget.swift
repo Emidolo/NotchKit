@@ -267,11 +267,8 @@ struct ConverterView: View {
 
     var body: some View {
         if model.items.isEmpty {
-            VStack(spacing: 6) {
-                EmptyHint(icon: "square.and.arrow.down", title: "Drop files on the notch", detail: "Images, PDFs, video and audio")
-                Button("Choose Files…") { model.pickFiles() }
-            }
-            .controlSize(.small)
+            TileGrid(tiles: [Tile(title: "Drop files here, or click to choose", icon: "square.and.arrow.down") { model.pickFiles() }],
+                     scale: NotchController.shared.homeScale, note: "Images, PDFs, video and audio")
         } else {
             HStack(alignment: .top, spacing: 14) {
                 ScrollView {

@@ -127,10 +127,12 @@ private struct AskView: View {
     @State private var settingUp = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                TextField("Ask anything", text: $model.question)
-                    .textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                TextField("Ask anything", text: $model.question, prompt: Text("Ask anything").foregroundStyle(.white.opacity(0.5)))
+                    .textFieldStyle(.plain).font(.system(size: 15, weight: .medium))
+                    .padding(.horizontal, 14).frame(height: 38)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .focused($focused)
                     .onSubmit { model.ask() }
                 if model.task != nil {
@@ -149,12 +151,12 @@ private struct AskView: View {
                 Text(error).font(.caption).foregroundStyle(.red).help(error)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if model.answer.isEmpty {
-                Text(model.task == nil ? "Type a question and press Return." : "Thinking…")
+                Text(model.task == nil ? "Press Return to ask" : "Thinking…")
                     .font(.callout).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    Text(model.answer).font(.callout).textSelection(.enabled)
+                    Text(model.answer).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
