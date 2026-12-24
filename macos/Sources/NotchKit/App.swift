@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotchController.shared.refresh()
         Clipboard.refresh()
         KeepAwake.shared.start()
-        if WidgetStore.shared.isEnabled(Widget.voice.id) { VoiceModel.shared.start() }
+        if VoiceModel.available, WidgetStore.shared.isEnabled(Widget.voice.id) { VoiceModel.shared.start() }
         Preferences.shared.applyShortcut()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)

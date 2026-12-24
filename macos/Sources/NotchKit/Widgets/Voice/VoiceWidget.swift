@@ -19,7 +19,9 @@ final class VoiceModel {
     private(set) var on = false
     private(set) var note: String?
     /// The voz checkout: voz.py plus its .venv. `defaults write dev.emidolo.NotchKit voiceFolder <path>` to move it.
-    let folder = UserDefaults.standard.string(forKey: "voiceFolder") ?? NSHomeDirectory() + "/Desktop/flojitomaxing"
+    static let folder = UserDefaults.standard.string(forKey: "voiceFolder") ?? NSHomeDirectory() + "/Desktop/flojitomaxing"
+    /// Without the checkout there is nothing to run, so the widget isn't listed at all.
+    static let available = FileManager.default.fileExists(atPath: folder + "/voz.py")
 
     @ObservationIgnored private var process: Process?
 
@@ -33,6 +35,7 @@ final class VoiceModel {
         terminate()
         note = nil
         guard on else { return }
+        let folder = VoiceModel.folder
         let python = folder + "/.venv/bin/python"
         guard FileManager.default.isExecutableFile(atPath: python) else {
             note = "voz.py and its .venv aren't in \(folder)."
