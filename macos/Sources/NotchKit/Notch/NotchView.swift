@@ -2,7 +2,6 @@ import SwiftUI
 
 struct NotchView: View {
     let notch: NotchController
-    @State private var dropTargeted = false
 
     /// Light caught on the glass edge, fading out before the screen's own edge.
     private var rim: LinearGradient {
@@ -45,7 +44,12 @@ struct NotchView: View {
             .clipShape(shape)
             .overlay { shape.strokeBorder(rim, lineWidth: 1).opacity(notch.expanded ? 1 : 0) }
             if notch.expanded {
-                ExpandedView(notch: notch).transition(.opacity)
+                ExpandedView(notch: notch)
+                    .opacity(notch.drag == nil ? 1 : 0)
+                    .overlay(alignment: .topLeading) {
+                        if let drag = notch.drag { DropTiles(drag: drag, size: size, strip: notch.stripHeight) }
+                    }
+                    .transition(.opacity)
             } else if ears && notch.drawn {
                 let stack = edge.isHorizontal ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
                 stack { ForEach(indicators.indices, id: \.self) { indicators[$0] } }
@@ -64,11 +68,7 @@ struct NotchView: View {
         .contentShape(Rectangle())
         .onHover { notch.hover($0) }
         .onTapGesture { notch.expand() }
-        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            notch.drop(providers)
-            return true
-        }
-        .onChange(of: dropTargeted) { notch.hover($1) }
+        .onDrop(of: [.fileURL], delegate: FileDropDelegate(notch: notch))
         .onChange(of: ears, initial: true) { notch.setEars($1) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
         .ignoresSafeArea()

@@ -206,3 +206,52 @@ private func samplePNG(in directory: URL, name: String = "sample", width: Int = 
     // No hidden partial files left behind.
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix(".NotchKit") }.isEmpty)
 }
+
+@Test func draggedFilesOfferWhatTheyAreNot() {
+    func quick(_ names: [String], tools: Bool = true) -> [Format] {
+        Conversion.quickFormats(names.map { URL(fileURLWithPath: "/tmp/\($0)") }) { _ in tools }
+    }
+    #expect(quick(["beach.heic"]) == [.jpg, .png, .webp, .pdf])
+    #expect(quick(["beach.JPEG"]) == [.png, .webp, .pdf, .heic])
+    #expect(quick(["beach.heic"], tools: false) == [.jpg, .png, .pdf])
+    #expect(quick(["a.jpg", "b.png"]) == [.jpg, .png, .webp, .pdf])
+    #expect(quick(["paper.pdf"]) == [.jpg, .png])
+    #expect(quick(["a.pdf", "b.pdf"]) == [.jpg, .png, .pdf])
+    #expect(quick(["clip.mov"]) == [.mp4, .gif, .mp3, .m4a])
+    #expect(quick(["clip.mov"], tools: false).isEmpty)
+    #expect(quick(["song.mp3", "beach.heic"]).isEmpty)
+    #expect(quick([]).isEmpty)
+}
+
+@MainActor @Test func droppingOnAFormatConvertsOnlyThoseFiles() async throws {
+    let directory = try scratch()
+    let first = try samplePNG(in: directory, name: "first")
+    let second = try samplePNG(in: directory, name: "second")
+    let third = try samplePNG(in: directory, name: "third")
+    let model = ConverterModel()
+    model.outputDirectory = nil
+    func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) }
+    func finish(_ name: String) async {
+        for _ in 0..<250 where !exists(name) || model.isRunning { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    // A file left in the list isn't pulled into the drop, not even into a merged PDF.
+    model.add([first])
+    model.convert([second], to: .pdf)
+    // Dropped while that one is still running: it waits its turn, with its own format.
+    model.convert([third], to: .jpg)
+    await finish("third.jpg")
+    #expect(exists("second.pdf"))
+    #expect(exists("third.jpg"))
+    #expect(!exists("second.jpg"))
+    #expect(!exists("first.jpg") && !exists("first.pdf") && !exists("first merged.pdf"))
+    #expect(model.items.map(\.url) == [third])
+
+    // Stop holds back what was waiting.
+    model.convert([first], to: .tiff)
+    model.convert([second], to: .bmp)
+    model.stop()
+    while model.isRunning { try? await Task.sleep(for: .milliseconds(20)) }
+    try? await Task.sleep(for: .milliseconds(200))
+    #expect(!exists("second.bmp"))
+}

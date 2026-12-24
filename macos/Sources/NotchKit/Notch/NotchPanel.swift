@@ -58,6 +58,8 @@ final class NotchController {
     private(set) var ears = false
     /// Over a fullscreen app the closed notch shows no indicators; it still opens under the cursor.
     private(set) var overFullscreen = false
+    /// Files held over the notch right now.
+    var drag: FileDrag?
     /// Height of the tab strip that flanks the notch.
     var stripHeight: CGFloat { max(notch.height, 32) }
 
@@ -66,6 +68,7 @@ final class NotchController {
     /// The window's size during a change of page.
     @ObservationIgnored private var room: CGSize?
     @ObservationIgnored private var goHome: Task<Void, Never>?
+    @ObservationIgnored private var endDrag: Task<Void, Never>?
     @ObservationIgnored private var displayID: CGDirectDisplayID = 0
     @ObservationIgnored private var safeTop: CGFloat = 0
     private var screenFrame = CGRect.zero
@@ -165,15 +168,30 @@ final class NotchController {
         }
     }
 
-    /// Files dropped anywhere on the notch go to the Converter.
-    func drop(_ providers: [NSItemProvider]) {
-        selected = Widget.converter.id
-        for provider in providers {
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                Task { @MainActor in ConverterModel.shared.add([url]) }
-            }
+    func dragEntered(_ urls: [URL]) {
+        endDrag?.cancel()
+        drag = FileDrag(urls)
+        hover(true)
+    }
+
+    func dragExited() {
+        drag?.target = nil
+        hover(false)
+        // The tiles stay until the notch has closed, so the page behind them doesn't flash by.
+        endDrag = Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            if !Task.isCancelled { drag = nil }
         }
+    }
+
+    /// Files dropped on a format are converted right away; anywhere else they wait in the Converter.
+    func drop(on format: Format?) -> Bool {
+        guard let urls = drag?.urls else { return false }
+        drag = nil
+        guard !urls.isEmpty else { return false }
+        if let format { ConverterModel.shared.convert(urls, to: format) } else { ConverterModel.shared.add(urls) }
+        show(.converter)
+        return true
     }
 
     /// Shows or hides the panel. Call when the active Space or the fullscreen setting changes.

@@ -84,6 +84,27 @@ enum Conversion {
         return first.outputs.filter { format in kinds.allSatisfy { $0.outputs.contains(format) } }
     }
 
+    /// Up to four formats worth a tile when files are dragged over the notch: the ones people ask for most, leaving out
+    /// what the files already are and what needs a tool that isn't installed.
+    static func quickFormats(_ urls: [URL], hasTool: (String) -> Bool) -> [Format] {
+        let kinds = urls.compactMap(Kind.init)
+        let common = commonFormats(kinds)
+        let usesFFmpeg = kinds.contains { $0 == .video || $0 == .audio }
+        if usesFFmpeg && !hasTool("ffmpeg") { return [] }
+        let favorites: [Format] = [.jpg, .png, .webp, .pdf, .heic, .mp4, .gif, .mp3, .mov, .m4a, .wav, .flac]
+        return Array(favorites.filter { format in
+            guard common.contains(format), format != .webp || hasTool("cwebp") else { return false }
+            // Only a video makes a GIF worth having.
+            if format == .gif && !usesFFmpeg { return false }
+            // Several PDFs can still become one.
+            if format == .pdf && urls.count > 1 { return true }
+            return !urls.allSatisfy { url in
+                let ext = url.pathExtension.lowercased()
+                return ext == format.rawValue || (ext == "jpeg" && format == .jpg)
+            }
+        }.prefix(4))
+    }
+
     /// A path that doesn't exist yet: "name.ext", then "name 2.ext", "name 3.ext"… Originals are never overwritten.
     static func freeURL(in directory: URL, name: String, ext: String) -> URL {
         var url = directory.appendingPathComponent("\(name).\(ext)")

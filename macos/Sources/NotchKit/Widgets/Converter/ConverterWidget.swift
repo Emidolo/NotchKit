@@ -145,6 +145,24 @@ final class ConverterModel {
         }
     }
 
+    /// One drop, one conversion: these files take the place of the list. While another batch is running they wait for it.
+    func convert(_ urls: [URL], to format: Format) {
+        if isRunning, let running = task {
+            add(urls)
+            let alreadyStopped = running.isCancelled
+            Task {
+                await running.value
+                // Stopping the batch also holds back what was waiting behind it.
+                if alreadyStopped || !running.isCancelled { convert(urls, to: format) }
+            }
+            return
+        }
+        items = []
+        add(urls)
+        self.format = format
+        convert()
+    }
+
     func stop() { task?.cancel() }
 
     private func convert(_ item: ConvertItem, _ options: Options) async {

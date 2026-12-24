@@ -95,3 +95,15 @@ private let screens: [(String, CGSize, CGFloat)] = [
         #expect(tool.height <= screen.height * 0.6, "\(name)")
     }
 }
+
+@Test(arguments: screens) func dropTilesFillTheNotch(_ name: String, _ screen: CGSize, _ strip: CGFloat) {
+    let panel = NotchGeometry.homeSize(screen: screen, strip: strip)
+    let below = CGRect(x: 0, y: strip + NotchGeometry.dropTitleHeight, width: panel.width, height: panel.height - strip - NotchGeometry.dropTitleHeight)
+    #expect(NotchGeometry.dropTiles(0, in: panel, strip: strip).isEmpty)
+    for count in 1...4 {
+        let tiles = NotchGeometry.dropTiles(count, in: panel, strip: strip)
+        #expect(tiles.count == count)
+        #expect(tiles.allSatisfy { below.contains($0) && $0.width >= 90 && $0.height >= 60 })
+        #expect(zip(tiles, tiles.dropFirst()).allSatisfy { $0.maxX < $1.minX })
+    }
+}

@@ -20,6 +20,19 @@ enum NotchGeometry {
         let home = homeSize(screen: screen, strip: strip)
         return CGSize(width: max(home.width, toolWidth), height: min(max(chosenHeight, home.height), screen.height * 0.6))
     }
+
+    /// Room for the sentence above the drop tiles.
+    static let dropTitleHeight: CGFloat = 36
+    /// Equal tiles filling the open panel under its strip and title, in the panel's coordinates (origin top-left).
+    static func dropTiles(_ count: Int, in panel: CGSize, strip: CGFloat) -> [CGRect] {
+        guard count > 0 else { return [] }
+        let margin: CGFloat = 16, gap: CGFloat = 10, top = strip + dropTitleHeight
+        let width = (panel.width - 2 * margin - gap * CGFloat(count - 1)) / CGFloat(count)
+        return (0..<count).map {
+            CGRect(x: margin + CGFloat($0) * (width + gap), y: top, width: width, height: panel.height - top - margin)
+        }
+    }
+
     /// Width of the strip added on each side of the collapsed notch while a widget shows an indicator.
     static let earWidth: CGFloat = 64
 
