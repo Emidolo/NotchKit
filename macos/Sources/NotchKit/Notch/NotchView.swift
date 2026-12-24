@@ -20,14 +20,14 @@ struct NotchView: View {
         case .left: .leading
         case .right: .trailing
         }
+        let shape = UnevenRoundedRectangle(topLeadingRadius: r([.top, .left]), bottomLeadingRadius: r([.bottom, .left]),
+                                           bottomTrailingRadius: r([.bottom, .right]), topTrailingRadius: r([.top, .right]), style: .continuous)
         ZStack(alignment: .top) {
-            UnevenRoundedRectangle(topLeadingRadius: r([.top, .left]), bottomLeadingRadius: r([.bottom, .left]),
-                                   bottomTrailingRadius: r([.bottom, .right]), topTrailingRadius: r([.top, .right]), style: .continuous)
-                .fill(.black)
+            shape.fill(.black)
                 .overlay {
                     if notch.expanded, notch.current?.id == Widget.music.id { GlowView().transition(.opacity) }
                 }
-                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous))
+                .clipShape(shape)
             if notch.expanded {
                 ExpandedView(notch: notch).transition(.opacity)
             } else if ears && notch.drawn {
