@@ -10,10 +10,11 @@ SIGN ?= -
 SIGN_FLAGS = $(if $(filter -,$(SIGN)),--timestamp=none,--options runtime --timestamp --entitlements Resources/NotchKit.entitlements)
 # One build per architecture, merged with lipo (multi-arch `swift build` needs Xcode's XCBuild).
 BINS = $(foreach a,$(ARCHS),.build/$(a)-apple-macosx/$(CONFIG)/NotchKit)
-# Swift Testing ships outside the default search path when only the CLT are installed.
+# Swift Testing ships outside the default search path when the CLT are the active toolchain. With Xcode active its own copy
+# is found, and mixing in the CLT's breaks the build.
 CLT_FW = /Library/Developer/CommandLineTools/Library/Developer/Frameworks
 CLT_LIB = /Library/Developer/CommandLineTools/Library/Developer/usr/lib
-TEST_FLAGS = $(if $(wildcard $(CLT_FW)/Testing.framework),-Xswiftc -F$(CLT_FW) -Xlinker -rpath -Xlinker $(CLT_FW) -Xlinker -rpath -Xlinker $(CLT_LIB))
+TEST_FLAGS = $(if $(findstring CommandLineTools,$(shell xcode-select -p)),-Xswiftc -F$(CLT_FW) -Xlinker -rpath -Xlinker $(CLT_FW) -Xlinker -rpath -Xlinker $(CLT_LIB))
 
 .PHONY: build test app run install dmg clean
 
