@@ -39,7 +39,8 @@ jobs:
 
   # What only a Mac can show: the pages as they look, and speech turned into text. Beside the tests, so nobody waits for it.
   mac-look:
-    runs-on: macos-latest
+    # Intel, so both kinds of Mac get tried, and because the others are often all taken.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - run: make app CONFIG=debug
