@@ -27,7 +27,7 @@ NotchKit stopped in October as a row of tabs behind the notch. It worked, and yo
 - **School mode.** The cap at the top of the panel, or the menu of its icon. Music and downloads step aside, only the tools for studying stay, and copied links stop asking for attention.
 - **Study.** A focus timer with breaks, and homework with its date written the way you say it: "Ensayo para el lunes", "Essay due tomorrow". If a date could mean something else, it adds none, and you can always take it off. Notes go to a file per day in your Documents.
 - **Your classes.** Type them in, one per line. The closed notch counts down the last ten minutes and speaks up five minutes before. Once a day it tells you about homework that is due.
-- **Dictation.** Press Ctrl+Alt+D (⌃⌥D on the Mac) in any app, speak, press it again, and the text is copied. It is all done on your computer. If you want, it types the text where you started, and leaves what you had copied. It needs a free tool and a speech model, which it offers to install the first time.
+- **Dictation.** Press Ctrl+Alt+D (⌃⌥D on the Mac) in any app, speak, press it again, and the text is copied. It is all done on your computer. If you want, it types the text where you started, and leaves what you had copied. It needs a free tool and a speech model, which it offers to install the first time you open it. On the Mac the shortcut works from then on.
 - **Monitor.** If you run Vigía, the notch says what is down and what it couldn't check.
 
 ### New on Mac and Windows

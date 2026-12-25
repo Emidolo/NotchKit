@@ -361,7 +361,7 @@ struct DictationView: View {
     private var status: String {
         if let message = model.message { return message }
         if preferences.dictationShortcutRefused { return "⌃⌥D is taken, so start from here" }
-        if !preferences.dictationShortcut { return "The audio never leaves this Mac" }
+        if !model.ready || !preferences.dictationShortcut { return "The audio never leaves this Mac" }
         return "⌃⌥D starts and stops it in any app. The audio never leaves this Mac"
     }
 
