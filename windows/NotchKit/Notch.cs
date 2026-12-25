@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -15,27 +16,32 @@ using System.Windows.Threading;
 namespace NotchKit;
 
 /// One tool in the expanded notch. Its view is built once and kept, so typed text survives switching tabs.
-sealed class Widget(string id, string title, string glyph, Func<FrameworkElement> makeView, Func<FrameworkElement?>? indicator = null)
+sealed class Widget(string id, string title, string glyph, Func<FrameworkElement> makeView, Func<FrameworkElement?>? indicator = null, Func<bool>? working = null)
 {
     public string Id => id;
     public string Title => title;
     public string Glyph => glyph;
     /// Small view shown on the collapsed notch while the widget has something going on; null when idle.
     public FrameworkElement? Indicator() => indicator?.Invoke();
+    /// Something it was asked to do is still under way.
+    public bool Working => working?.Invoke() == true;
     FrameworkElement? view;
     public FrameworkElement View => view ??= makeView();
 
     public static readonly Widget Music = new("music", "Music", G.Music, () => new MusicView());
     public static readonly Widget Converter = new("converter", "Converter", G.Convert, () => new ConverterView(),
-        () => ConverterModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null);
+        () => ConverterModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null, () => ConverterModel.Shared.IsRunning);
     public static readonly Widget YouTube = new("youtube", "YouTube", G.Download, () => new YouTubeView(),
-        () => YouTubeModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null);
+        () => YouTubeModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null,
+        () => YouTubeModel.Shared.Downloads.Any(d => d.State is Download.States.Waiting or Download.States.Running));
     public static readonly Widget KeepAwake = new("keepAwake", "Keep Awake", G.Awake, () => new KeepAwakeView(), KeepAwakeView.Indicator);
     public static readonly Widget Ask = new("ask", "Ask", G.Ask, () => new AskView());
-    public static readonly Widget Typer = new("typer", "Typer", G.Keyboard, () => new TyperView(), TyperView.Indicator);
+    public static readonly Widget Typer = new("typer", "Typer", G.Keyboard, () => new TyperView(), TyperView.Indicator,
+        () => TyperModel.Shared.Countdown != null || TyperModel.Shared.Progress != null);
     public static readonly Widget Limits = new("limits", "Limits", G.Gauge, () => new LimitsView());
     public static readonly Widget Study = new("study", "Study", G.School, () => new StudyView(), StudyView.Indicator);
-    public static readonly Widget Dictation = new("dictation", "Dictation", G.Mic, () => new DictationView(), DictationView.Indicator);
+    public static readonly Widget Dictation = new("dictation", "Dictation", G.Mic, () => new DictationView(), DictationView.Indicator,
+        () => DictationModel.Shared.Downloading != null);
     public static readonly Widget Monitor = new("monitor", "Monitor", G.Pulse, () => new MonitorView(), MonitorView.Indicator);
 
     /// Everything the app has, in default order. A new widget is added here.
@@ -52,7 +58,8 @@ static class WidgetStore
     /// What stays in school mode. Keep Awake is there because its rules must go on working.
     static readonly HashSet<string> school = ["study", "dictation", "ask", "converter", "keepAwake", "monitor"];
 
-    public static List<Widget> Visible => All.Where(w => IsEnabled(w.Id) && (w.Id != "monitor" || MonitorModel.Shared.Available)).ToList();
+    /// What is put away or switched off stays until its work is done, or there would be no way to follow or cancel it.
+    public static List<Widget> Visible => All.Where(w => w.Working || IsEnabled(w.Id) && (w.Id != "monitor" || MonitorModel.Shared.Available)).ToList();
     /// Its switch in Settings.
     public static bool IsOn(string id) => !disabled.Contains(id);
     /// Switched on, and not put away by school mode.
@@ -304,7 +311,8 @@ sealed class NotchWindow : Window
         var current = widgets.FirstOrDefault(w => w.Id == Selected) ?? widgets.FirstOrDefault();
 
         // Tabs are rebuilt only when they change, so a click in progress isn't lost to a progress update.
-        var key = string.Join(",", widgets.Select(w => w.Id)) + "|" + current?.Id;
+        var listening = DictationModel.Shared.Recording;
+        var key = string.Join(",", widgets.Select(w => w.Id)) + "|" + current?.Id + "|" + listening;
         if (key != tabsShown)
         {
             tabsShown = key;
@@ -316,6 +324,13 @@ sealed class NotchWindow : Window
                 tab.Height = 26;
                 tab.Margin = new Thickness(0, 0, 4, 0);
                 tab.Background = widget == current ? Ui.Selected : Brushes.Transparent;
+                // The open panel covers the red dot of the closed notch.
+                if (listening && widget == Widget.Dictation)
+                {
+                    ((TextBlock)tab.Content).Foreground = Ui.Red;
+                    tab.ToolTip = "Dictation, recording";
+                    AutomationProperties.SetName(tab, "Dictation, recording");
+                }
                 tabs.Children.Add(tab);
             }
         }
