@@ -64,6 +64,7 @@ static class AppHost
     /// Windows refused the shortcut, usually because another app has it.
     public static bool ShortcutRefused { get; private set; }
     public static bool DictationShortcutRefused { get; private set; }
+    static bool dictation, paused;
 
     public static void Start(string[] args)
     {
@@ -72,8 +73,9 @@ static class AppHost
         messages = new HwndSource(new HwndSourceParameters("NotchKit") { ParentWindow = new IntPtr(-3) });
         messages.AddHook(WndProc);
         AddClipboardFormatListener(messages.Handle);
-        DictationShortcutRefused = !RegisterHotKey(messages.Handle, 2, 1 | 2 | MOD_NOREPEAT, 'D');   // Ctrl+Alt+D
-        ApplyShortcut();
+        ApplyShortcuts();
+        // Dictation was switched on or off.
+        Ui.Refresh += () => { if (dictation != WidgetStore.IsEnabled(Widget.Dictation.Id)) ApplyShortcuts(); };
         DictationModel.SaveNote = StudyNotes.Append;
         tray = MakeTray();
         KeepAwake.Shared.Start();
@@ -89,16 +91,30 @@ static class AppHost
         tray.Dispose();
     }
 
-    public static void ApplyShortcut()
+    /// The one the user chose goes first, so Ctrl+Alt+D is theirs if they want it for the notch.
+    public static void ApplyShortcuts()
     {
         UnregisterHotKey(messages.Handle, 1);
+        UnregisterHotKey(messages.Handle, 2);
+        if (paused) return;
         var shortcut = Shortcut.Current;
         ShortcutRefused = Prefs.Get("shortcutEnabled", true) && !RegisterHotKey(messages.Handle, 1, shortcut.Modifiers | MOD_NOREPEAT, shortcut.Key);
+        dictation = WidgetStore.IsEnabled(Widget.Dictation.Id);
+        DictationShortcutRefused = dictation && !RegisterHotKey(messages.Handle, 2, 1 | 2 | MOD_NOREPEAT, 'D');   // Ctrl+Alt+D
         Ui.Changed();
+    }
+
+    /// While Settings records a shortcut: a registered one never reaches the recorder, and would set something off.
+    public static void PauseShortcuts(bool on)
+    {
+        if (paused == on) return;
+        paused = on;
+        ApplyShortcuts();
     }
 
     static IntPtr WndProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (message == WM_HOTKEY && paused) return IntPtr.Zero;   // it was already on its way
         if (message == WM_HOTKEY && wParam == 1) NotchWindow.Shared.Toggle();
         if (message == WM_HOTKEY && wParam == 2 && WidgetStore.IsEnabled(Widget.Dictation.Id)) DictationModel.Shared.Toggle();
         if (message == WM_CLIPBOARDUPDATE) ClipboardChanged();

@@ -165,9 +165,14 @@ sealed class SettingsWindow : Window
 
         var recorder = new Button { HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4, 12, 5), ToolTip = "Click, then press the keys. Needs Ctrl or Alt. Esc cancels." };
         var recording = false;
-        void ShowShortcut() => recorder.Content = recording ? "Press a shortcut…" : Shortcut.Current.Label;
+        void ShowShortcut()
+        {
+            recorder.Content = recording ? "Press a shortcut…" : Shortcut.Current.Label;
+            AppHost.PauseShortcuts(recording);
+        }
         recorder.Click += (_, _) => { recording = !recording; ShowShortcut(); };
         recorder.LostKeyboardFocus += (_, _) => { recording = false; ShowShortcut(); };
+        Closed += (_, _) => { recording = false; ShowShortcut(); };
         recorder.PreviewKeyDown += (_, e) =>
         {
             if (!recording) return;
@@ -184,7 +189,6 @@ sealed class SettingsWindow : Window
             Prefs.Set("shortcut", new Shortcut((uint)modifiers, (uint)KeyInterop.VirtualKeyFromKey(key), label));
             recording = false;
             ShowShortcut();
-            AppHost.ApplyShortcut();
         };
         ShowShortcut();
 
@@ -234,7 +238,7 @@ sealed class SettingsWindow : Window
                 Labeled("Position", position),
                 Labeled("Panel height", height),
                 Check("Hide over fullscreen apps", Prefs.Get("hideInFullscreen", false), on => { Prefs.Set("hideInFullscreen", on); notch.UpdateVisibility(); }),
-                Check("Keyboard shortcut to open the notch", Prefs.Get("shortcutEnabled", true), on => { Prefs.Set("shortcutEnabled", on); AppHost.ApplyShortcut(); }),
+                Check("Keyboard shortcut to open the notch", Prefs.Get("shortcutEnabled", true), on => { Prefs.Set("shortcutEnabled", on); AppHost.ApplyShortcuts(); }),
                 Labeled("Shortcut", recorder),
                 shortcutRefused),
             Section("Startup", launch, launchNote),
