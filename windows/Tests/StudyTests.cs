@@ -69,6 +69,55 @@ static class StudyTests
         Due(" mañana ", "mañana", null);
         Due("para el lunes", "para el lunes", null);
         Due("Hoy mañana", "Hoy", "2026-12-25");
+
+        // The day after, today itself, and the words that go with it.
+        Due("Ensayo para el día después de mañana", "Ensayo", "2026-12-26");
+        Due("Ensayo el dia despues de manana", "Ensayo", "2026-12-26");
+        Due("Entregar este jueves", "Entregar", "2026-12-24");
+        Due("Essay due this thursday", "Essay", "2026-12-24");
+        Due("Entregar este viernes", "Entregar", "2026-12-25");
+        Due("Entregar el jueves", "Entregar", "2026-12-31");
+        Due("Entregar el próximo jueves", "Entregar", "2026-12-31");
+        Due("Entregar este jueves que viene", "Entregar", "2026-12-31");
+        Due("Essay due next thursday", "Essay", "2026-12-31");
+        Due("Examen hoy jueves", "Examen", "2026-12-24");
+        Due("Examen mañana viernes", "Examen", "2026-12-25");
+        Due("Tarea de hoy", "Tarea", "2026-12-24");
+        Due("Leer para el día de hoy", "Leer", "2026-12-24");
+        Due("Examen del lunes", "Examen", "2026-12-28");
+        Due("Ensayo antes del lunes", "Ensayo", "2026-12-28");
+        // Numbers that say they are a date.
+        Due("Mate 15/01", "Mate", "2027-01-15");
+        Due("Mate 5/1", "Mate", "2027-01-05");
+        Due("Ejercicio para el 3/4", "Ejercicio", "2027-04-03");
+        Due("Ejercicio 5 lunes", "Ejercicio 5", "2026-12-28");
+        Due("Actividad 15/01/2027", "Actividad", "2027-01-15");
+        Due("Ejercicio 2 para el 15/01", "Ejercicio 2", "2027-01-15");
+
+        // No date rather than a wrong one.
+        foreach (var text in new[]
+        {
+            "Essay due a week from monday", "Essay two weeks from friday", "Essay due a week after monday", "Essay two days before monday", "Ensayo el día antes del lunes",
+            "Ensayo dos días después de mañana", "Essay the day after the day after tomorrow", "Ensayo el día después de pasado mañana", "Read after tomorrow",
+            "Read last friday", "Leer el pasado viernes", "Repasar lo del último lunes", "Practicar desde el lunes", "Practicar a partir de mañana", "Practice since monday",
+            "Essay next friday",                                // tomorrow, or in eight days?
+            "Essay next week monday", "Club every other monday", "Club cada segundo lunes", "Club first monday",
+            "Club de lunes a viernes", "Gym monday to friday", "Gym lunes y martes", "Gym lunes, martes", "Gym monday or tuesday", "Viaje del 5 al 15 de enero",
+            "Examen el lunes 15 de enero", "Examen mañana lunes",   // the 15th and tomorrow are Fridays
+            "Biografía de Santo Domingo", "Escuchar a Plácido Domingo", "Biografía de Domingo", "Essay about Black Friday", "Write about Good Friday", "Watch Bloody Sunday",
+            "Ensayo sobre la España de hoy", "El mundo de mañana", "The world of today", "Historia de México hasta hoy", "Essay about monday", "Ensayo sobre el 2 de octubre",
+            "Resolver ejercicio 3/4", "Ejercicios 12/5", "Leer páginas 3/4", "Leer pág. 10/12", "Chapter 3/4", "Simplificar 7/12", "Sumar 1/2 + 3/4", "Sumar 1/2 y 3/4", "Compás de 3/4",
+            "Tarea 3/4", "Essay about 9/11", "Tienda abierta 24/7",
+        })
+            Due(text, text, null);
+
+        // A pasted wall of spaces or commas must not freeze the notch.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var filler in " ,-(\t")
+            StudyCore.ParseTask("Leer" + new string(filler, 300) + "x", today);
+        Due("Leer" + new string(' ', 5000) + "lunes", "Leer", "2026-12-28");
+        check(clock.Elapsed.TotalSeconds < 2, $"long runs of separators took {clock.Elapsed.TotalSeconds:0.0} s");
+
         Due("Leer  \"El día\"  ,  lunes", "Leer  \"El día\"", "2026-12-28");
         check(StudyCore.ParseTask("x mañana", DateOnly.ParseExact("2026-12-31", "yyyy-MM-dd")).Due == new DateOnly(2027, 1, 1), "tomorrow crosses the year");
     }
@@ -141,6 +190,12 @@ static class StudyTests
     static void Tasks(Action<bool, string> check)
     {
         var today = new DateOnly(2026, 12, 24);
+        var misread = StudyCore.NewTask(" Leer Cumbres  viernes ", today)!;
+        check(misread is { Title: "Leer Cumbres", Typed: "Leer Cumbres  viernes" } && misread.Due == today.AddDays(1), "the typed text stays with its date");
+        misread.ClearDue();
+        check(misread is { Title: "Leer Cumbres  viernes", Due: null, Typed: null }, "clearing the date brings the typed text back");
+        check(StudyCore.NewTask("Leer", today) is { Title: "Leer", Due: null, Typed: null } && StudyCore.NewTask("  ", today) == null, "tasks without a date, or without text");
+        check(StudyCore.LongDate(today) == "Thursday 24 December 2026", "the date in full");
         StudyTask Task(string title, int? due, int? done = null) =>
             new() { Title = title, Due = due is int d ? today.AddDays(d) : null, Done = done is int e ? today.AddDays(e) : null };
         var tasks = new List<StudyTask> { Task("none", null), Task("done", -5, 0), Task("later", 3), Task("late", -1), Task("none 2", null), Task("today", 0), Task("today 2", 0), Task("old", 0, -1) };

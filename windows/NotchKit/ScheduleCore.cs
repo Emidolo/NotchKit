@@ -87,7 +87,7 @@ public static class ScheduleCore
         return found.Count > 0 ? [.. found] : throw new FormatException("start with the days, like \"lun mié\" or \"mon wed\".");
     }
 
-    static string Plain(string word) =>
+    internal static string Plain(string word) =>
         string.Concat(word.Normalize(NormalizationForm.FormD).Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToLowerInvariant();
 
     static int Minutes(string time)

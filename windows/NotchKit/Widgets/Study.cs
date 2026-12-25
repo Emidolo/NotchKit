@@ -111,6 +111,8 @@ sealed class StudyModel
     public string? Error { get; private set; }
     public StudyTimer Timer => data.Timer;
     public List<StudyTask> Tasks => StudyCore.Sorted(data.Tasks);
+    /// The task just added with a date read from its text, for a moment, so a date that was misread is noticed.
+    public StudyTask? Dated { get; private set; }
     /// The last deleted task, while it can still be brought back.
     public StudyTask? Deleted => deleted.TryPeek(out var last) ? last.Task : null;
     static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
@@ -119,7 +121,7 @@ sealed class StudyModel
     {
         (data, canSave, Error) = StudyCore.Load(file);
         ticker.Tick += (_, _) => Tick();
-        forget.Tick += (_, _) => { forget.Stop(); deleted.Clear(); Ui.Changed(); };
+        forget.Tick += (_, _) => { forget.Stop(); deleted.Clear(); Dated = null; Ui.Changed(); };
         // A phase that ended while NotchKit was closed is finished by the first tick.
         ticker.IsEnabled = Timer.Status == StudyStatus.Running;
     }
@@ -175,9 +177,19 @@ sealed class StudyModel
 
     public void Add(string text)
     {
-        var (title, due) = StudyCore.ParseTask(text, Today);
-        if (title.Length == 0) return;
-        data.Tasks.Add(new StudyTask { Title = title, Due = due });
+        if (StudyCore.NewTask(text, Today) is not StudyTask task) return;
+        data.Tasks.Add(task);
+        Dated = task.Due == null ? null : task;
+        forget.Stop();
+        forget.Start();
+        Save();
+    }
+
+    /// The date was misread or isn't wanted: back to the text as it was typed.
+    public void ClearDue(StudyTask task)
+    {
+        task.ClearDue();
+        if (Dated == task) Dated = null;
         Save();
     }
 
@@ -193,6 +205,7 @@ sealed class StudyModel
         if (index < 0) return;
         data.Tasks.RemoveAt(index);
         deleted.Push((task, index));
+        Dated = null;
         forget.Stop();
         forget.Start();
         Save();
@@ -242,7 +255,7 @@ sealed class StudyView : DockPanel
     readonly ScrollViewer listScroller, notesScroller;
     readonly TextBlock hint = Ui.Label("", 12, Ui.Secondary);
     readonly TextBlock message = Ui.Label("", 12, Ui.Secondary);
-    readonly Button undo;
+    readonly Button undo, noDate;
     readonly DockPanel footer = new() { Margin = new Thickness(0, 4, 0, 0) };
     readonly Button scheduleTab;
     readonly ScheduleView schedule = new();
@@ -313,6 +326,9 @@ sealed class StudyView : DockPanel
         undo = Ui.TextButton("Undo", model.Undo);
         SetDock(undo, Dock.Right);
         footer.Children.Add(undo);
+        noDate = Ui.TextButton("No date", () => { if (model.Dated is StudyTask task) model.ClearDue(task); }, "Keep the text as you typed it, without a date");
+        SetDock(noDate, Dock.Right);
+        footer.Children.Add(noDate);
         footer.Children.Add(message);
         SetDock(footer, Dock.Bottom);
         right.Children.Add(footer);
@@ -393,14 +409,18 @@ sealed class StudyView : DockPanel
         Visible(hint, empty);
 
         var error = showSchedule ? ScheduleModel.Shared.Error : showNotes ? StudyNotes.Error : model.Error;
-        var deleted = showNotes || showSchedule ? null : model.Deleted;
-        message.Text = deleted != null ? $"Deleted \"{deleted.Title}\"" : error ?? "";
-        message.ToolTip = deleted == null ? error : null;
-        message.Foreground = deleted == null ? Ui.Red : Ui.Secondary;
-        var remind = deleted == null && error == null && !showNotes && !showSchedule ? reminder : null;
-        if (remind != null) (message.Text, message.Foreground) = (remind, Ui.Yellow);
+        var homework = !showNotes && !showSchedule;
+        // Adding is always the later of the two: deleting clears Dated.
+        var dated = homework && error == null ? model.Dated : null;
+        var deleted = homework && dated == null ? model.Deleted : null;
+        var remind = homework ? reminder : null;
+        (message.Text, message.Foreground) = dated?.Due is DateOnly due ? ($"Due {StudyCore.LongDate(due)}", Ui.Secondary)
+            : deleted != null ? ($"Deleted \"{deleted.Title}\"", Ui.Secondary)
+            : error != null ? (error, Ui.Red) : (remind ?? "", Ui.Yellow);
+        message.ToolTip = message.Text;
+        Visible(noDate, dated != null);
         Visible(undo, deleted != null);
-        Visible(footer, deleted != null || error != null || remind != null);
+        Visible(footer, message.Text.Length > 0);
     }
 
     bool ShowNotes()
@@ -440,8 +460,10 @@ sealed class StudyView : DockPanel
         row.Children.Add(delete);
         if (task.Due is DateOnly due)
         {
-            var label = Ui.Label(StudyCore.DueLabel(due, day), 12, StudyCore.IsOverdue(task, day) ? Ui.Red : Ui.Secondary);
-            label.Margin = new Thickness(8, 0, 4, 0);
+            var label = Ui.IconButton("", $"Due {StudyCore.LongDate(due)}. Click to remove the date." + (task.Typed == null ? "" : $"\nYou typed: {task.Typed}"), () => model.ClearDue(task));
+            label.Content = Ui.Label(StudyCore.DueLabel(due, day), 12, StudyCore.IsOverdue(task, day) ? Ui.Red : Ui.Secondary);
+            label.Padding = new Thickness(4, 2, 4, 2);
+            label.Margin = new Thickness(4, 0, 0, 0);
             SetDock(label, Dock.Right);
             row.Children.Add(label);
         }
