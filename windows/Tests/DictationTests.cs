@@ -41,6 +41,32 @@ static class DictationTests
               && DictationCore.Listen(Wav(32000, 3)) == DictationCore.Sound.Silent
               && DictationCore.Listen(Wav(32000, short.MinValue)) == DictationCore.Sound.Ok, "dictation too short, silent, fine");
 
+        // Downloading
+        var received = new MemoryStream();
+        Task Take(ReadOnlyMemory<byte> bytes) { received.Write(bytes.Span); return Task.CompletedTask; }
+        string Receive(Stream source, CancellationToken cancel = default)
+        {
+            try { DictationCore.Receive(source, TimeSpan.FromMilliseconds(200), Take, cancel).GetAwaiter().GetResult(); return "end"; }
+            catch (IOException) { return "stalled"; }
+            catch (OperationCanceledException) { return "cancelled"; }
+        }
+        check(Receive(new MemoryStream(new byte[300_000])) == "end" && received.Length == 300_000, "a download arrives whole");
+        check(Receive(new Silent()) == "stalled", "a download that stops arriving is an error");
+        using var quit = new CancellationTokenSource(50);
+        check(Receive(new Silent(), quit.Token) == "cancelled", "cancelling isn't an error");
+
         check(DictationCore.Time(0) == "0:00" && DictationCore.Time(65.9) == "1:05" && DictationCore.Time(300) == "5:00", "dictation time");
+    }
+
+    /// Ten bytes and then nothing, like a connection that died.
+    sealed class Silent : MemoryStream
+    {
+        bool sent;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel = default)
+        {
+            if (sent) await Task.Delay(Timeout.Infinite, cancel);
+            sent = true;
+            return 10;
+        }
     }
 }

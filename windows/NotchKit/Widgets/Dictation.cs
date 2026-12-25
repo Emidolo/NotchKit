@@ -336,23 +336,23 @@ sealed class DictationModel
             await using (var source = await response.Content.ReadAsStreamAsync(token))
             await using (var target = File.Create(part))
             {
-                var buffer = new byte[1 << 17];
                 long done = 0;
-                while (await source.ReadAsync(buffer, token) is > 0 and var count)
+                await DictationCore.Receive(source, TimeSpan.FromSeconds(30), async bytes =>
                 {
-                    hash.AppendData(buffer, 0, count);
-                    await target.WriteAsync(buffer.AsMemory(0, count), token);
-                    done += count;
-                    if ((double)done / model.Bytes is var now && now - Progress < 0.01) continue;
+                    hash.AppendData(bytes.Span);
+                    await target.WriteAsync(bytes, token);
+                    done += bytes.Length;
+                    if ((double)done / model.Bytes is var now && now - Progress < 0.01) return;
                     Progress = now;
                     Ui.Changed();
-                }
+                }, token);
             }
             if (!Convert.ToHexString(hash.GetHashAndReset()).Equals(model.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("The download arrived damaged. Try again.");
             File.Move(part, file, true);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) { DownloadError = DictationCore.Stalled; }   // HttpClient's own timeout
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException) { DownloadError = e.Message; }
         finally
         {

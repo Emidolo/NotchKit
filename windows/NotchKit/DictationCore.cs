@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace NotchKit;
 
@@ -86,6 +89,24 @@ public static class DictationCore
     public static string Clean(string output) =>
         string.Join(" ", output.Split('\n').Select(l => Regex.Replace(l, @"\s+", " ").Trim())
             .Where(l => l.Length > 0 && !Regex.IsMatch(l, @"^(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|[♪♫ ]+)\.?$")));
+
+    /// Reads to the end. Throws an IOException when nothing arrives for as long as `patience`, and OperationCanceledException only for `cancel`.
+    public static async Task Receive(Stream source, TimeSpan patience, Func<ReadOnlyMemory<byte>, Task> take, CancellationToken cancel)
+    {
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var buffer = new byte[1 << 17];
+        while (true)
+        {
+            int count;
+            stall.CancelAfter(patience);
+            try { count = await source.ReadAsync(buffer, stall.Token); }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new IOException(Stalled); }
+            stall.CancelAfter(Timeout.Infinite);
+            if (count == 0) return;
+            await take(buffer.AsMemory(0, count));
+        }
+    }
+    public const string Stalled = "The download stopped arriving. Check the connection and try again.";
 
     public static string Time(double seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 }
