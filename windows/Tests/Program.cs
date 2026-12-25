@@ -131,6 +131,7 @@ var query = "Power Setting GUID: 5ca83367 (Lid close action)\n  Possible Setting
 Check(PowerCfg.LidAction(query) == (1, 2) && PowerCfg.LidAction("nothing") == null, "powercfg lid action");
 
 StudyTests.Run(Check);
+ScheduleTests.Run(Check);
 DictationTests.Run(Check);
 MonitorTests.Run(Check);
 

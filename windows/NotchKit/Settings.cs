@@ -102,6 +102,7 @@ sealed class SettingsWindow : Window
         tabs.Items.Add(Tab("Keep Awake", "keepAwake", KeepAwakeView.Settings()));
         tabs.Items.Add(Tab("Dictation", "dictation", DictationView.Settings()));
         tabs.Items.Add(Tab("Monitor", "monitor", MonitorView.Settings()));
+        tabs.Items.Add(Tab("Study", "study", ScheduleView.Settings()));
         Content = tabs;
         Action refresh = Update;
         Ui.Refresh += refresh;

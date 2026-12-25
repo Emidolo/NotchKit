@@ -243,18 +243,23 @@ sealed class StudyView : DockPanel
     readonly TextBlock message = Ui.Label("", 12, Ui.Secondary);
     readonly Button undo;
     readonly DockPanel footer = new() { Margin = new Thickness(0, 4, 0, 0) };
-    bool showNotes;
+    readonly Button scheduleTab;
+    readonly ScheduleView schedule = new();
+    readonly Grid entry, pages;
+    bool showNotes, showSchedule;
+    /// Why the notch opened by itself, until it closes.
+    string? reminder;
     string otherText = "", listShown = "-";
 
     public static FrameworkElement? Indicator()
     {
         var timer = StudyModel.Shared.Timer;
-        if (timer.Status == StudyStatus.Ready) return null;
+        if (timer.Status == StudyStatus.Ready) return ScheduleView.Indicator(null);
         var minutes = StudyCore.MinutesLeft(timer.Remaining(DateTimeOffset.Now));
         var paused = timer.Status == StudyStatus.Paused;
         var label = Ui.Label($"{minutes}m", 11, paused ? Ui.Secondary : timer.Phase == StudyPhase.Focus ? Brushes.White : Ui.Green, bold: true);
         AutomationProperties.SetName(label, $"{PhaseName(timer.Phase)}, {minutes} minutes left{(paused ? ", paused" : "")}");
-        return label;
+        return ScheduleView.Indicator(label);
     }
 
     static string PhaseName(StudyPhase phase) => phase switch { StudyPhase.Focus => "Focus", StudyPhase.Break => "Break", _ => "Longer break" };
@@ -285,9 +290,10 @@ sealed class StudyView : DockPanel
         var right = new DockPanel { Margin = new Thickness(14, 0, 0, 0) };
         homeworkTab = Ui.IconButton(G.Check, "Homework", () => Show(false));
         notesTab = Ui.IconButton(G.Document, "Notes", () => Show(true));
+        scheduleTab = Ui.IconButton(ScheduleView.Glyph, "Timetable", ShowSchedule);
         noteTools = Ui.Row(2, Ui.IconButton(G.Photo, "Snip the screen to the clipboard", StudyNotes.Snip), Ui.IconButton(G.Folder, "Open the notes folder", StudyNotes.OpenFolder));
         noteTools.Margin = new Thickness(6, 0, 0, 0);
-        var tabs = Ui.Row(2, homeworkTab, notesTab);
+        var tabs = Ui.Row(2, homeworkTab, notesTab, scheduleTab);
         tabs.Margin = new Thickness(0, 0, 8, 0);
         placeholder.IsHitTestVisible = false;
         placeholder.Margin = new Thickness(11, 0, 8, 1);
@@ -298,7 +304,8 @@ sealed class StudyView : DockPanel
         SetDock(noteTools, Dock.Right);
         top.Children.Add(tabs);
         top.Children.Add(noteTools);
-        top.Children.Add(new Grid { Children = { input, placeholder } });
+        entry = new Grid { Children = { input, placeholder } };
+        top.Children.Add(new Grid { Children = { entry, schedule.Header } });
         SetDock(top, Dock.Top);
         right.Children.Add(top);
 
@@ -312,24 +319,35 @@ sealed class StudyView : DockPanel
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         listScroller = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         notesScroller = new ScrollViewer { Content = notes, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        right.Children.Add(new Grid { Children = { hint, listScroller, notesScroller } });
+        pages = new Grid { Children = { hint, listScroller, notesScroller } };
+        right.Children.Add(new Grid { Children = { pages, schedule } });
         Children.Add(right);
 
         Ui.Refresh += () => { if (IsVisible) Update(); };
         // Opening the panel isn't a change, but the clock has moved on and it may be another day.
-        IsVisibleChanged += (_, _) => { if (IsVisible) { model.RemoveOldDone(); Update(); } };
+        IsVisibleChanged += (_, _) => { if (IsVisible) { model.RemoveOldDone(); Update(); } else reminder = null; };
         Show(false);
     }
 
-    /// Homework or notes. Each keeps its own half-typed text.
-    void Show(bool notesWanted)
+    public void ShowSchedule() => Show(showNotes, true);
+
+    public void ShowReminder(string summary)
     {
+        reminder = summary;
+        Show(false);
+    }
+
+    /// Homework or notes, or the timetable over them. Each keeps its own half-typed text.
+    void Show(bool notesWanted, bool scheduleWanted = false)
+    {
+        showSchedule = scheduleWanted;
         if (notesWanted != showNotes) (input.Text, otherText) = (otherText, input.Text);
         showNotes = notesWanted;
         placeholder.Text = showNotes ? "Add a note" : "Add homework: Essay due monday, Mate 15/01";
         AutomationProperties.SetName(input, showNotes ? "Add a note" : "Add homework");
-        homeworkTab.Background = showNotes ? Brushes.Transparent : Ui.Selected;
-        notesTab.Background = showNotes ? Ui.Selected : Brushes.Transparent;
+        homeworkTab.Background = showNotes || showSchedule ? Brushes.Transparent : Ui.Selected;
+        notesTab.Background = showNotes && !showSchedule ? Ui.Selected : Brushes.Transparent;
+        scheduleTab.Background = showSchedule ? Ui.Selected : Brushes.Transparent;
         Update();
     }
 
@@ -361,20 +379,27 @@ sealed class StudyView : DockPanel
         Visible(stop, !ready || timer.Phase != StudyPhase.Focus);
         Ui.SetOptions(preset, StudyTimer.Presets.Select(p => ($"{p.Focus}/{p.Break}", $"{p.Focus}/{p.Break}")), $"{timer.FocusMinutes}/{timer.BreakMinutes}");
 
-        Visible(noteTools, showNotes);
+        // Hidden rather than collapsed, so the row keeps its height.
+        entry.Visibility = pages.Visibility = showSchedule ? Visibility.Hidden : Visibility.Visible;
+        Visible(schedule, showSchedule);
+        Visible(schedule.Header, showSchedule);
+        if (showSchedule) schedule.Update();
+        Visible(noteTools, showNotes && !showSchedule);
         Visible(notesScroller, showNotes);
         Visible(listScroller, !showNotes);
         var empty = showNotes ? !ShowNotes() : !ShowTasks(model.Tasks, DateOnly.FromDateTime(now.DateTime));
         hint.Text = showNotes ? "No notes today." : "No homework.";
         Visible(hint, empty);
 
-        var error = showNotes ? StudyNotes.Error : model.Error;
-        var deleted = showNotes ? null : model.Deleted;
+        var error = showSchedule ? ScheduleModel.Shared.Error : showNotes ? StudyNotes.Error : model.Error;
+        var deleted = showNotes || showSchedule ? null : model.Deleted;
         message.Text = deleted != null ? $"Deleted \"{deleted.Title}\"" : error ?? "";
         message.ToolTip = deleted == null ? error : null;
         message.Foreground = deleted == null ? Ui.Red : Ui.Secondary;
+        var remind = deleted == null && error == null && !showNotes && !showSchedule ? reminder : null;
+        if (remind != null) (message.Text, message.Foreground) = (remind, Ui.Yellow);
         Visible(undo, deleted != null);
-        Visible(footer, deleted != null || error != null);
+        Visible(footer, deleted != null || error != null || remind != null);
     }
 
     bool ShowNotes()
