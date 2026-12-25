@@ -174,7 +174,7 @@ sealed class MonitorView : DockPanel
         var last = model.State.Last;
         var failing = model.State.Failures > 0;
         headline.Text = failing ? "Vigía isn't answering" : last == null ? "Checking…" : MonitorCore.Headline(last);
-        headline.Foreground = failing ? Ui.Orange : last?.Down.Count > 0 ? Ui.Red : Brushes.White;
+        headline.Foreground = failing ? Ui.Orange : last?.Down.Count > 0 ? Ui.Red : last?.Unknown > 0 ? Ui.Yellow : Brushes.White;
         // What was last seen stays, faded, so it isn't taken for the present.
         rows.Opacity = failing ? 0.6 : 1;
         if (failing)
@@ -227,13 +227,14 @@ sealed class MonitorView : DockPanel
 
     static FrameworkElement Cell(MonitorRow monitor)
     {
-        var (color, word) = !monitor.Enabled ? (Ui.Selected, "Paused") : monitor.Status switch
+        // The last status Vigía got is too old to go by.
+        var (color, word) = !monitor.Enabled ? (Ui.Selected, "Paused") : monitor.Stale == true ? (Ui.Yellow, "Couldn't be checked") : monitor.Status switch
         {
             "up" => (Ui.Green, "Up"), "down" => (Ui.Red, "Down"), _ => (Ui.Secondary, "Not checked yet"),
         };
         var name = Ui.Label(monitor.Name, 12);
         name.MaxWidth = 150;
-        var detail = Ui.Label(monitor.Enabled && monitor.Message != "" ? monitor.Message : word, 11, Ui.Secondary);
+        var detail = Ui.Label(monitor.Enabled && monitor.Stale != true && monitor.Message != "" ? monitor.Message : word, 11, Ui.Secondary);
         detail.Margin = new Thickness(6, 0, 12, 0);
         var tip = $"{monitor.Name}: {word}" + (monitor.Message != "" ? $"\n{monitor.Message}" : "") + (monitor.LastMs is double ms ? $"\n{ms:0} ms" : "");
         // The background makes the gaps between the texts show the tooltip too.

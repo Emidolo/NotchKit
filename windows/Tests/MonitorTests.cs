@@ -9,6 +9,8 @@ static class MonitorTests
         check(s is { Total: 3, Up: 2, Down.Count: 1 } && s.Down[0] == new DownMonitor(13, "NotchKit", "Falló Test en main", 1798176572722), "summary is read");
         check(MonitorCore.ParseSummary("""{"total":1,"up":0,"down":[{"id":1,"name":"a","message":"","since":null}]}""")?.Down[0].Since == null
               && MonitorCore.ParseSummary("""{"total":1,"up":0,"down":[{"id":1,"name":"a","message":"","since":null}]}""") != null, "since may be null");
+        check(MonitorCore.ParseSummary("""{"total":3,"up":2,"down":[],"unknown":1}""")?.Unknown == 1 && s!.Unknown == null
+              && MonitorCore.ParseSummary("""{"total":3,"up":2,"down":[],"unknown":null}""") is { Unknown: null }, "unknown is optional");
         foreach (var bad in new[] { null, "", "null", "[]", "3", "{}", "<!doctype html><title>Router</title>", """{"total":3,"up":2""", """{"total":3,"up":3}""",
                      """{"total":3,"up":3,"down":null}""", """{"total":3,"up":3,"down":0}""", """{"total":"x","up":3,"down":[]}""", """{"total":1.5,"up":1,"down":[]}""",
                      """{"total":3,"up":2,"down":[null]}""", """{"total":3,"up":2,"down":[{}]}""", """{"total":3,"up":2,"down":[{"id":1,"name":null}]}""",
@@ -18,6 +20,8 @@ static class MonitorTests
         // Monitors
         var m = MonitorCore.ParseMonitors("""{"monitors":[{"id":9,"name":"ChessLab","kind":"http","enabled":true,"status":"up","message":"200","lastMs":12,"days":[]},{"id":2,"name":"b","enabled":false,"status":"pending","message":"","lastMs":null}],"incidents":[]}""");
         check(m is { Count: 2 } && m[0] == new MonitorRow(9, "ChessLab", true, "up", "200", 12) && m[1] is { Enabled: false, LastMs: null }, "monitors are read");
+        check(MonitorCore.ParseMonitors("""{"monitors":[{"id":9,"name":"a","enabled":true,"status":"up","stale":true},{"id":2,"name":"b","enabled":true,"status":"up","stale":false}]}""")
+              is [{ Stale: true }, { Stale: false }] && m![0].Stale == null, "stale is optional");
         foreach (var bad in new[] { null, "<html>", "[]", "{}", """{"monitors":[null]}""", """{"monitors":[{"id":1}]}""" })
             check(MonitorCore.ParseMonitors(bad) == null, $"not a monitor list: {bad ?? "no body"}");
 
@@ -60,5 +64,10 @@ static class MonitorTests
         check(MonitorCore.Duration(24 * hour) == "1 day" && MonitorCore.Duration(71 * hour) == "2 days", "days");
         check(MonitorCore.Headline(Down()) == "Everything is up" && MonitorCore.Headline(Down(1)) == "1 is down" && MonitorCore.Headline(Down(1, 2)) == "2 are down", "headline");
         check(MonitorCore.Headline(new(3, 2, [])) == "Nothing is down, 1 not checked yet" && MonitorCore.Headline(new(0, 0, [])) == "Nothing is being watched", "not checked isn't up");
+        check(MonitorCore.Headline(new(3, 2, [], 1)) == "Nothing is known to be down, 1 couldn't be checked"
+              && MonitorCore.Headline(new(5, 2, [], 2)) == "Nothing is known to be down, 2 couldn't be checked, 1 not checked yet"
+              && MonitorCore.Headline(new(3, 3, [], 1)) == "Nothing is known to be down, 1 couldn't be checked"
+              && MonitorCore.Headline(new(3, 1, [new(1, "a")], 1)) == "1 is down, 1 couldn't be checked"
+              && MonitorCore.Headline(new(3, 3, [], 0)) == "Everything is up", "what couldn't be checked isn't up");
     }
 }

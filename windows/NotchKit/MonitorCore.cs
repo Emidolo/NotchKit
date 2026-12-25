@@ -9,12 +9,13 @@ namespace NotchKit;
 
 // Free of WPF and Win32, so the tests in ../Tests run it on any OS.
 
-/// What Vigía's /api/summary says. Times are Unix milliseconds.
-public record MonitorSummary(int Total, int Up, List<DownMonitor> Down);
+/// What Vigía's /api/summary says. Times are Unix milliseconds. `Unknown` is how many it hasn't been able to check
+/// lately; those are neither up nor down, and an older Vigía doesn't say.
+public record MonitorSummary(int Total, int Up, List<DownMonitor> Down, int? Unknown = null);
 public record DownMonitor(long Id, string Name, string Message = "", long? Since = null);
 
 /// One entry of Vigía's /api/monitors; only the fields the widget shows.
-public record MonitorRow(long Id, string Name, bool Enabled, string Status, string Message = "", double? LastMs = null);
+public record MonitorRow(long Id, string Name, bool Enabled, string Status, string Message = "", double? LastMs = null, bool? Stale = null);
 
 public static class MonitorCore
 {
@@ -65,10 +66,14 @@ public static class MonitorCore
 
     public static string Headline(MonitorSummary s)
     {
-        if (s.Down.Count > 0) return s.Down.Count == 1 ? "1 is down" : $"{s.Down.Count} are down";
-        if (s.Total == 0) return "Nothing is being watched";
+        var unknown = Math.Max(0, s.Unknown ?? 0);
         // A monitor that hasn't been checked yet is neither up nor down.
-        return s.Up < s.Total ? $"Nothing is down, {s.Total - s.Up} not checked yet" : "Everything is up";
+        var waiting = s.Total - s.Up - s.Down.Count - unknown;
+        var unsure = unknown > 0 ? $", {unknown} couldn't be checked" : "";
+        if (s.Down.Count > 0) return (s.Down.Count == 1 ? "1 is down" : $"{s.Down.Count} are down") + unsure;
+        if (waiting > 0) unsure += $", {waiting} not checked yet";
+        if (unsure != "") return (unknown > 0 ? "Nothing is known to be down" : "Nothing is down") + unsure;
+        return s.Total == 0 ? "Nothing is being watched" : "Everything is up";
     }
 }
 
