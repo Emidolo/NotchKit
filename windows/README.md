@@ -93,7 +93,7 @@ Settings → Keep Awake → **Install Hooks** adds hooks to `%USERPROFILE%\.clau
 
 The app has been run on Windows 11: the notch, every tab, Settings, focus in the Ask field, the media session, lyrics and limits. Still worth checking: conversions and downloads, the service's power requests (`powercfg /requests` should list "NotchKit Keep Awake"), and the lid action.
 
-Study, Dictation, Monitor and School mode were checked on a real desktop, dictating recorded audio: typing into WPF and Windows Forms fields, Edge and Windows Terminal; password fields, another field or another window (only copied); text, an image and files put back on the clipboard; the notch opening for a finished focus, a class and something down on a stand-in Vigía; staying hidden over fullscreen Edge; and ten idle minutes. Known limit: in the classic console, a program that reads every key itself gets Ctrl+V as a key, so nothing is typed although NotchKit says it was; the text stays in the Dictation tab.
+Study, Dictation, Monitor and School mode were checked on a real desktop, dictating recorded audio: typing into WPF and Windows Forms fields, Edge and Windows Terminal; password fields, another field or another window (only copied); text, an image and files put back on the clipboard; the notch opening for a finished focus, a class and something down on a stand-in Vigía; staying hidden over fullscreen Edge; and ten idle minutes. In the classic console the text is only copied, because a program there can take Ctrl+V as a key (this rule is newer than that check).
 
 Still to be checked:
 

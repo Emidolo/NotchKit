@@ -296,7 +296,8 @@ sealed class DictationModel
         }
         // As late as possible: saving the clipboard can take a moment.
         var now = await Focused();
-        var why = KeyHeld ? "because a key was held down" : GetForegroundWindow() != window ? "because another window is in front now" : DictationCore.WhyNotType(start, now);
+        var why = KeyHeld ? "because a key was held down" : GetForegroundWindow() != window ? "because another window is in front now"
+            : IsClassicConsole(window) ? "because this console may not take pasted text" : DictationCore.WhyNotType(start, now);
         if (!WidgetStore.IsEnabled(Widget.Dictation.Id)) Cancel();
         if (token.IsCancellationRequested)
         {
@@ -316,6 +317,14 @@ sealed class DictationModel
         if (before.Formats.Count == 0 || await ClipboardKeeper.PutBack(before) != ClipboardKeeper.Result.Busy) return true;
         Fail("Typed, but another app was holding the clipboard, so what you had copied is gone.");
         return false;
+    }
+
+    /// A program in the classic console can read Ctrl+V as a key, and nothing would tell us that it did.
+    static bool IsClassicConsole(IntPtr window)
+    {
+        var name = new System.Text.StringBuilder(64);
+        GetClassName(window, name, name.Capacity);
+        return name.ToString() == "ConsoleWindowClass";
     }
 
     const string Held = "Another app is holding the clipboard. Try Copy again.";
@@ -426,6 +435,7 @@ sealed class DictationModel
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr security, string? name);
     [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int kind, byte[] information, int length);
     [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int size);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int process);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
