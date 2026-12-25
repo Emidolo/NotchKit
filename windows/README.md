@@ -93,11 +93,13 @@ Settings → Keep Awake → **Install Hooks** adds hooks to `%USERPROFILE%\.clau
 
 The app has been run on Windows 11: the notch, every tab, Settings, focus in the Ask field, the media session, lyrics and limits. Still worth checking: conversions and downloads, the service's power requests (`powercfg /requests` should list "NotchKit Keep Awake"), and the lid action.
 
-Study, Dictation, Monitor and School mode were checked with test programs that stand in for the hardware and for other apps. On a real PC, still to be checked:
+Study, Dictation, Monitor and School mode were checked on a real desktop, dictating recorded audio: typing into WPF and Windows Forms fields, Edge and Windows Terminal; password fields, another field or another window (only copied); text, an image and files put back on the clipboard; the notch opening for a finished focus, a class and something down on a stand-in Vigía; staying hidden over fullscreen Edge; and ten idle minutes. Known limit: in the classic console, a program that reads every key itself gets Ctrl+V as a key, so nothing is typed although NotchKit says it was; the text stays in the Dictation tab.
 
-- Dictation from a real microphone, unplugging it halfway, and with Windows' microphone access turned off. The tests transcribed recorded audio.
-- "Type it where the cursor is" in real apps: browsers, Word, a terminal, a password field, and coming back to another field of the same window.
+Still to be checked:
+
+- Dictation from a real microphone, unplugging it halfway, and with Windows' microphone access turned off.
+- "Type it where the cursor is" in Word and in browsers other than Edge.
 - What is put back after a copy from Word, Excel or a password manager, and with clipboard history on.
-- Ctrl+Alt+D together with the shortcut for the notch, and while recording a new one in Settings.
+- Pressing Ctrl+Alt+D to dictate (that Windows accepts it together with Ctrl+Alt+N was checked), and while recording a new shortcut in Settings.
+- Hiding over a fullscreen app while a Windows dialog is on top: once, with one open, Windows didn't report the fullscreen window and the notch opened.
 - A class or a homework reminder that falls due over a fullscreen app or while the PC sleeps.
-- Monitor against a Vigía that reports what it couldn't check.
