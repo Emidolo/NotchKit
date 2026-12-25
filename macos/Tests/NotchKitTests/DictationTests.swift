@@ -4,9 +4,17 @@ import Testing
 
 /// A recording as the Mac writes it, with padding before the sound.
 private func wav(_ bytes: Int, _ sample: Int16) -> Data {
-    func length(_ count: Int) -> Data { withUnsafeBytes(of: UInt32(count).littleEndian) { Data($0) } }
-    var data = Data("RIFF".utf8) + length(0) + Data("WAVEfmt ".utf8) + length(16) + Data(count: 16) + Data("FLLR".utf8) + length(4008) + Data(repeating: 9, count: 4008)
-    data += Data("data".utf8) + length(bytes)
+    var data = Data("RIFF".utf8)
+    func append(_ count: Int) { withUnsafeBytes(of: UInt32(count).littleEndian) { data.append(contentsOf: $0) } }
+    append(0)
+    data.append(contentsOf: "WAVEfmt ".utf8)
+    append(16)
+    data.append(Data(count: 16))
+    data.append(contentsOf: "FLLR".utf8)
+    append(4008)
+    data.append(Data(repeating: 9, count: 4008))
+    data.append(contentsOf: "data".utf8)
+    append(bytes)
     for _ in 0..<bytes / 2 { withUnsafeBytes(of: sample.littleEndian) { data.append(contentsOf: $0) } }
     return data
 }
