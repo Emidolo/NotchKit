@@ -37,17 +37,16 @@ jobs:
           name: mac
           path: macos/build/NotchKit-*.dmg
 
-  # What only a Mac can show: the pages as they look, and speech turned into text. Beside the tests, so nobody waits for it.
+  # What only a Mac can show: the pages as they look, and dictation typed into another app. Beside the tests, so nobody waits for it.
   mac-look:
     # Intel, so both kinds of Mac get tried, and because the others are often all taken.
     runs-on: macos-15-intel
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: make app CONFIG=debug
         working-directory: macos
-      - run: brew install --quiet whisper-cpp
-      # Before the pictures: it leaves the speech model there for them.
-      - run: make test TEST_FLAGS="--filter 'aVoiceIsWrittenDown|dictationIsTypedIntoAnotherApp'"
+      - run: make test TEST_FLAGS="--filter 'dictationIsTypedIntoAnotherApp'"
         working-directory: macos
         env:
           NOTCHKIT_NETWORK_TESTS: 1

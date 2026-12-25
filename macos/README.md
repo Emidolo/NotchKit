@@ -166,7 +166,7 @@ It is built to sit idle: everything is driven by notifications except a few time
 - YouTube video above 1080p is VP9 or AV1, which QuickTime may not play.
 - One Claude status for all sessions: the latest event wins.
 - Process rules match executable names, so a tool running inside another runtime shows up under the runtime's name.
-- Missing tools are installed through Homebrew only.
+- Missing tools are installed through Homebrew only. It has no ready-made whisper.cpp for Intel Macs and builds it there, which can take over an hour.
 - Dictation can only type into apps that tell macOS which text field is in use. Some, like many built on Electron, don't, and there it copies.
 - Study, Dictation, Monitor and School mode were built without a Mac at hand: GitHub's Macs compile them, run their tests, open their pages and transcribe a synthetic voice. A real microphone, typing into other apps and the permission prompts haven't been tried.
 
