@@ -1,26 +1,8 @@
 # Patch notes
 
-## Unreleased
-
-This one is for school. One click puts the music and the downloads away and leaves what you study with.
-
-### New on Mac and Windows
-
-- **School mode.** The cap at the top of the panel, or the menu of its icon. Only the tools for studying stay, and copied links stop asking for attention.
-- **Study.** A focus timer with breaks, and homework with its date written the way you say it: "Ensayo para el lunes", "Essay due tomorrow". If a date could mean something else, it adds none, and you can always take it off. Notes go to a file per day in your Documents.
-- **Your classes.** Type them in, one per line. The closed notch counts down the last ten minutes and speaks up five minutes before. Once a day it tells you about homework that is due.
-- **Dictation.** Press Ctrl+Alt+D (⌃⌥D on the Mac) in any app, speak, press it again, and the text is copied. It is all done on your computer, and there is a red dot for as long as the microphone is open. If you want, it types the text where you started, and leaves what you had copied.
-- **Monitor.** If you run Vigía, the notch says what is down and what it couldn't check.
-
-### Still unfinished
-
-- Typing where the cursor is hasn't been tried in many apps yet. When NotchKit isn't sure of the field, it only copies the text.
-- Dictation hasn't been tried with many microphones.
-- The Mac side of all this was built and tested on GitHub's Macs, without a microphone. It hasn't been used on a real one yet.
-
 ## 0.3.0: Unfinished business
 
-NotchKit stopped in October as a row of tabs behind the notch. It worked, and you had to already know what was in there. This version is about the first time you move up to the notch: you see what you can do from there, and you do it.
+NotchKit stopped in October as a row of tabs behind the notch. It worked, and you had to already know what was in there. This version is about the first time you move up to the notch: you see what you can do from there, and you do it. And one click turns it into a notch for school.
 
 **Before → now**
 
@@ -39,6 +21,14 @@ NotchKit stopped in October as a row of tabs behind the notch. It worked, and yo
 - **Notices.** The closed notch tells you when a song starts, a file is ready, the charger is in, the battery is low or your headphones connect. Move up to a finished file's notice and it opens that tool. Quiet over fullscreen apps.
 - **Your next event.** Home says what is coming up and when. Ten minutes before, the notch tells you and counts down beside the camera, and if there is a video call you join it with one click. Your events never leave your Mac.
 - **All tools** on one page, a click away from anywhere.
+
+### For school, on Mac and Windows
+
+- **School mode.** The cap at the top of the panel, or the menu of its icon. Music and downloads step aside, only the tools for studying stay, and copied links stop asking for attention.
+- **Study.** A focus timer with breaks, and homework with its date written the way you say it: "Ensayo para el lunes", "Essay due tomorrow". If a date could mean something else, it adds none, and you can always take it off. Notes go to a file per day in your Documents.
+- **Your classes.** Type them in, one per line. The closed notch counts down the last ten minutes and speaks up five minutes before. Once a day it tells you about homework that is due.
+- **Dictation.** Press Ctrl+Alt+D (⌃⌥D on the Mac) in any app, speak, press it again, and the text is copied. It is all done on your computer. If you want, it types the text where you started, and leaves what you had copied. It needs a free tool and a speech model, which it offers to install the first time.
+- **Monitor.** If you run Vigía, the notch says what is down and what it couldn't check.
 
 ### New on Mac and Windows
 
@@ -67,6 +57,9 @@ NotchKit stopped in October as a row of tabs behind the notch. It worked, and yo
 
 ### Still unfinished
 
+- The school tools are days old. Dictation has been tried with few microphones, and typing where the cursor is in few apps. When NotchKit isn't sure of the field, it only copies the text.
+- On Windows, an app that freezes just as dictation is pasted into it may paste what you had copied before instead.
+- On Windows, dictation uses the first ffmpeg it finds. If that one can't transcribe, installing another from NotchKit doesn't help until the old one is gone.
 - Home, notices and drop on a format are not on Windows yet.
 - The Mac app is not notarized, so macOS asks you to allow it the first time: System Settings → Privacy & Security → **Open Anyway**.
 - Notifications from your iPhone. We looked into it: Apple offers no way for an app to read them.

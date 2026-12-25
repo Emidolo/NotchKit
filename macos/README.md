@@ -32,7 +32,7 @@ The glass behind every page takes its colors from the song's cover (Settings →
   - Homework: type it with its date in Spanish or English ("Ensayo para el lunes", "Essay due tomorrow", "Mate 15/01"; day first). If the date could mean something else, it adds none. **No date** or a click on the date takes it off. Done homework goes the day after. A notice tells you once a day (18:00 unless you change it) what is overdue or due today or tomorrow, and waits for a running focus to end.
   - Notes: each goes with its time to a Markdown file per day in `Documents/NotchKit Notes`.
   - Classes: one per line, like `lun mié vie 7:00-8:30 Cálculo @ A-204` or `monday to friday 13:00-14:00 History`. The closed notch counts down the last ten minutes, and a notice comes five minutes before.
-- **Dictation** — ⌃⌥D in any app, or the button, starts and stops it, for up to five minutes. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) writes it down on this Mac, in Spanish, English or whatever it hears; the speech model (148 or 488 MB) is downloaded once and checked. A red dot shows for as long as the microphone is open, and the audio is deleted afterwards. The text is copied, and can be edited or saved as a note. It uses the microphone chosen in System Settings → Sound.
+- **Dictation** — ⌃⌥D in any app, or the button, starts and stops it, for up to five minutes. The shortcut is taken only once Dictation is set up, and the gear switches it off, for example if Rectangle uses those keys. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) writes it down on this Mac, in Spanish, English or whatever it hears; the speech model (148 or 488 MB) is downloaded once and checked. While the microphone is open the closed notch shows a red dot, also over fullscreen apps, and the menu bar icon turns into a red microphone; the audio is deleted afterwards. The text is copied, and can be edited or saved as a note. It uses the microphone chosen in System Settings → Sound.
   - **Type it where the cursor is** (the gear, off at first) types it instead, only if the cursor is still in the text field where you started. Never into a password field. When it can't tell, it copies.
 - **Monitor** — what a self-hosted Vigía server says is down, up, or couldn't be checked, asked every 30 seconds, with a notice when something goes down (not in school mode). It looks for one on this Mac; for one elsewhere, put its address under the gear. macOS allows `http://` only inside your own network, so use `https://` for the rest, such as a Tailscale address.
 - **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when it comes on screen, on Home or on its own page, then every minute while it stays there.
@@ -95,6 +95,7 @@ NotchKit looks in `/opt/homebrew/bin` and `/usr/local/bin`. When a tool is missi
 | Administrator password | only if you install the closed-lid helper | see below |
 | Calendars | when you click "Show my calendar" | showing your events and telling you before they start |
 | Microphone | first time you dictate | hearing you |
+| Local network (macOS 15 and later) | only if you give Monitor an address on your network | asking your Vigía server |
 | Documents folder | first time you open Notes in Study | today's notes |
 | Accessibility | first time you switch on Typer, or typing in Dictation | typing into other apps means posting key events |
 
@@ -168,7 +169,7 @@ It is built to sit idle: everything is driven by notifications except a few time
 - Process rules match executable names, so a tool running inside another runtime shows up under the runtime's name.
 - Missing tools are installed through Homebrew only. It has no ready-made whisper.cpp for Intel Macs and builds it there, which can take over an hour.
 - Dictation can only type into apps that tell macOS which text field is in use. Some, like many built on Electron, don't, and there it copies.
-- Study, Dictation, Monitor and School mode were built without a Mac at hand: GitHub's Macs compile them, run their tests, open their pages, transcribe a synthetic voice and type into TextEdit. A real microphone, other apps and the permission prompts haven't been tried.
+- Study, Dictation, Monitor and School mode are new and have been used on one Mac so far. Typing at the cursor is only tested automatically with TextEdit.
 
 ## License
 

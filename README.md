@@ -2,7 +2,7 @@
 
 A small panel of tools that lives at the top of the screen: hover over it (or press the shortcut) and it opens.
 
-**New in 0.3.0:** the notch opens on Home, speaks up when something happens, and converts what you drop on it. Read the [patch notes](CHANGELOG.md).
+**New in 0.3.0:** the notch opens on Home, speaks up when something happens, converts what you drop on it, and has a school mode. Read the [patch notes](CHANGELOG.md).
 
 | | Folder | Built with |
 |---|---|---|
