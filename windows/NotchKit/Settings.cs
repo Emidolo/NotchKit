@@ -100,6 +100,8 @@ sealed class SettingsWindow : Window
         tabs.Items.Add(Tab("General", "general", General()));
         tabs.Items.Add(Tab("Widgets", "widgets", Widgets()));
         tabs.Items.Add(Tab("Keep Awake", "keepAwake", KeepAwakeView.Settings()));
+        tabs.Items.Add(Tab("Dictation", "dictation", DictationView.Settings()));
+        tabs.Items.Add(Tab("Monitor", "monitor", MonitorView.Settings()));
         Content = tabs;
         Action refresh = Update;
         Ui.Refresh += refresh;
@@ -266,7 +268,7 @@ sealed class SettingsWindow : Window
         foreach (var widget in WidgetStore.All)
         {
             var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-            var enabled = new CheckBox { IsChecked = WidgetStore.IsEnabled(widget.Id), ToolTip = "Show this widget", MinWidth = 0 };
+            var enabled = new CheckBox { IsChecked = WidgetStore.IsOn(widget.Id), ToolTip = "Show this widget", MinWidth = 0 };
             enabled.Click += (_, _) => WidgetStore.SetEnabled(widget.Id, enabled.IsChecked == true);
             System.Windows.Automation.AutomationProperties.SetName(enabled, widget.Title);
             DockPanel.SetDock(enabled, Dock.Right);

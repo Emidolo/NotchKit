@@ -34,9 +34,12 @@ sealed class Widget(string id, string title, string glyph, Func<FrameworkElement
     public static readonly Widget Ask = new("ask", "Ask", G.Ask, () => new AskView());
     public static readonly Widget Typer = new("typer", "Typer", G.Keyboard, () => new TyperView(), TyperView.Indicator);
     public static readonly Widget Limits = new("limits", "Limits", G.Gauge, () => new LimitsView());
+    public static readonly Widget Study = new("study", "Study", G.School, () => new StudyView(), StudyView.Indicator);
+    public static readonly Widget Dictation = new("dictation", "Dictation", G.Mic, () => new DictationView(), DictationView.Indicator);
+    public static readonly Widget Monitor = new("monitor", "Monitor", G.Pulse, () => new MonitorView(), MonitorView.Indicator);
 
     /// Everything the app has, in default order. A new widget is added here.
-    public static readonly Widget[] Registry = [Music, Converter, YouTube, KeepAwake, Ask, Typer, Limits];
+    public static readonly Widget[] Registry = [Music, Converter, YouTube, KeepAwake, Ask, Typer, Limits, Study, Dictation, Monitor];
 }
 
 /// Which widgets are switched on, and in what order.
@@ -46,8 +49,28 @@ static class WidgetStore
     static readonly HashSet<string> disabled = Prefs.Get("disabledWidgets", new HashSet<string>());
 
     public static IEnumerable<Widget> All => order.Select(id => Widget.Registry.First(w => w.Id == id));
-    public static List<Widget> Visible => All.Where(w => !disabled.Contains(w.Id)).ToList();
-    public static bool IsEnabled(string id) => !disabled.Contains(id);
+    /// What stays in school mode. Keep Awake is there because its rules must go on working.
+    static readonly HashSet<string> school = ["study", "dictation", "ask", "converter", "keepAwake", "monitor"];
+
+    public static List<Widget> Visible => All.Where(w => IsEnabled(w.Id) && (w.Id != "monitor" || MonitorModel.Shared.Available)).ToList();
+    /// Its switch in Settings.
+    public static bool IsOn(string id) => !disabled.Contains(id);
+    /// Switched on, and not put away by school mode.
+    public static bool IsEnabled(string id) => IsOn(id) && (!SchoolMode || school.Contains(id));
+
+    /// Puts away everything that isn't for studying: no music tab, no download offers for copied links.
+    public static bool SchoolMode
+    {
+        get => schoolMode;
+        set
+        {
+            schoolMode = value;
+            Prefs.Set("schoolMode", value);
+            if (value) TyperModel.Shared.SetArmed(false);
+            Ui.Changed();
+        }
+    }
+    static bool schoolMode = Prefs.Get("schoolMode", false);
 
     /// A switched-off widget also stops working in the background (no keep-awake, no clipboard prompts).
     public static void SetEnabled(string id, bool on)
@@ -122,6 +145,7 @@ sealed class NotchWindow : Window
     readonly ContentControl body = new() { Margin = new Thickness(16, 4, 16, 14), Foreground = Brushes.White };
     readonly FrameworkElement allOff = Ui.EmptyHint(G.Grid, "Every widget is switched off", "Turn some back on in Settings.");
     readonly GlowLayer glow = new();
+    readonly Button school;
     bool ears;
     string tabsShown = "";
     int hoverToken;
@@ -140,7 +164,8 @@ sealed class NotchWindow : Window
         Place();
 
         var strip = new DockPanel { Height = StripHeight, Margin = new Thickness(12, 0, 12, 0) };
-        var right = Ui.Row(6, title, Ui.IconButton(G.Settings, "Settings", () => SettingsWindow.Open(), 13));
+        school = Ui.IconButton(G.School, "School mode", () => WidgetStore.SchoolMode = !WidgetStore.SchoolMode, 13);
+        var right = Ui.Row(6, title, school, Ui.IconButton(G.Settings, "Settings", () => SettingsWindow.Open(), 13));
         DockPanel.SetDock(right, Dock.Right);
         strip.Children.Add(right);
         strip.Children.Add(tabs);
@@ -295,6 +320,8 @@ sealed class NotchWindow : Window
             }
         }
         title.Text = current?.Title ?? "NotchKit";
+        school.Background = WidgetStore.SchoolMode ? Ui.Selected : Brushes.Transparent;
+        school.ToolTip = WidgetStore.SchoolMode ? "Leave school mode" : "School mode: only the tools for studying";
         var view = current?.View ?? allOff;
         if (body.Content != view) body.Content = view;
         glow.Update(Expanded && current == Widget.Music);

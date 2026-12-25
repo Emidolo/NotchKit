@@ -130,5 +130,9 @@ var query = "Power Setting GUID: 5ca83367 (Lid close action)\n  Possible Setting
             "Current AC Power Setting Index: 0x00000001\nCurrent DC Power Setting Index: 0x00000002\n";
 Check(PowerCfg.LidAction(query) == (1, 2) && PowerCfg.LidAction("nothing") == null, "powercfg lid action");
 
+StudyTests.Run(Check);
+DictationTests.Run(Check);
+MonitorTests.Run(Check);
+
 Console.WriteLine(failures == 0 ? "All checks passed." : $"{failures} failed.");
 return failures == 0 ? 0 : 1;

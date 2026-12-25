@@ -74,6 +74,7 @@ static class AppHost
         ApplyShortcut();
         tray = MakeTray();
         KeepAwake.Shared.Start();
+        MonitorModel.Shared.Start();
         _ = Listen();
         Handle(args);
     }
@@ -176,9 +177,11 @@ static class AppHost
     {
         var menu = new Forms.ContextMenuStrip();
         var open = menu.Items.Add("Open Notch", null, (_, _) => NotchWindow.Shared.Toggle());
+        var school = menu.Items.Add("School Mode", null, (_, _) => WidgetStore.SchoolMode = !WidgetStore.SchoolMode);
         menu.Items.Add("Settings…", null, (_, _) => SettingsWindow.Open());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit NotchKit", null, (_, _) => Application.Current.Shutdown());
+        menu.Opening += (_, _) => ((Forms.ToolStripMenuItem)school).Checked = WidgetStore.SchoolMode;
         menu.Opening += (_, _) => open.Text = (NotchWindow.Shared.Expanded ? "Close Notch" : "Open Notch")
             + (Prefs.Get("shortcutEnabled", true) && !ShortcutRefused ? "    " + Shortcut.Current.Label : "");
         var icon = new Forms.NotifyIcon { Icon = TrayIcon(), Text = "NotchKit", ContextMenuStrip = menu, Visible = true };
