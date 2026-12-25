@@ -1,5 +1,22 @@
 # Patch notes
 
+## Unreleased
+
+This one is for school, and it is on Windows only for now. One click puts the music and the downloads away and leaves what you study with.
+
+### New on Windows
+
+- **School mode.** The cap at the top of the panel, or the tray menu. Only the tools for studying stay, and copied links stop asking for attention.
+- **Study.** A focus timer with breaks, and homework with its date written the way you say it: "Ensayo para el lunes", "Essay due tomorrow". If a date could mean something else, it adds none, and you can always take it off. Notes go to a file per day in your Documents.
+- **Your classes.** Type them in Settings, one per line. The closed notch counts down the last ten minutes and opens five minutes before. Once a day it tells you about homework that is due.
+- **Dictation.** Press Ctrl+Alt+D in any app, speak, press it again, and the text is copied. It is all done on your PC, and there is a red dot for as long as the microphone is open. If you want, it types the text where you started, and puts back what you had copied.
+- **Monitor.** If you run Vigía, the notch says what is down and what it couldn't check.
+
+### Still unfinished
+
+- Typing where the cursor is hasn't been tried in many apps yet. When NotchKit isn't sure of the field, it only copies the text.
+- Dictation hasn't been tried with many microphones.
+
 ## 0.3.0: Unfinished business
 
 NotchKit stopped in October as a row of tabs behind the notch. It worked, and you had to already know what was in there. This version is about the first time you move up to the notch: you see what you can do from there, and you do it.

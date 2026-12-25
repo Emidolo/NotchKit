@@ -25,6 +25,15 @@ Without the service the app still keeps the PC awake by itself; only closed-lid 
 - **Ask** — one question to OpenAI, streamed answer. The key is kept in Windows Credential Manager.
 - **Typer** — switch it on, copy text, click where it should go, and three seconds later it is typed there key by key. Esc stops it. It can't type into apps running as administrator.
 - **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when you open the tab, then every minute while it stays open.
+- **Study** — a focus timer, homework, notes and your classes.
+  - Timer: 25/5, 50/10 or 15/3 minutes of focus and break, with a longer break after every fourth focus. Each phase waits for you to start it.
+  - Homework: write the date at the end, in Spanish or English: `Ensayo para el lunes`, `Mate 15/01`, `Essay due tomorrow`. Numbers are day/month. The date it understood is shown as you add it; **No date**, or a click on the date in the list, brings back the text as you typed it. When a date could mean something else (`ejercicio 3/4`, `a week from monday`) it adds none. Once a day, at 18:00 unless you change it, the notch opens if something is overdue or due today or tomorrow.
+  - Notes: one line at a time into a Markdown file per day, plus a button to snip the screen to the clipboard.
+  - Classes: typed in Settings → Study, one per line, like `lun mié vie 7:00-8:30 Cálculo @ A-204`. The closed notch counts down the last ten minutes before a class, and opens five minutes before.
+- **Dictation** — press Ctrl+Alt+D or the microphone, speak for up to five minutes, press again, and the text is copied. `ffmpeg` records and transcribes on this PC, with a speech model downloaded once from Hugging Face (148 or 488 MB); the audio is never sent anywhere and is deleted afterwards. The closed notch shows a red dot while the microphone is open, and the tab turns red. "Type it where the cursor is" (Settings → Dictation, off at first) pastes the text into the field you started from and puts back what you had copied. If the cursor has moved, it is a password field, or the app doesn't tell Windows which field is in use, the text is only copied; if what you had copied can't be put back, nothing is pasted and it is left alone. A password asked for inside a terminal can't be told from other text.
+- **Monitor** — the state of a Vigía server, a self-hosted monitor: what is down and for how long, what couldn't be checked lately, and the rest. The tab appears once Vigía answers at `http://127.0.0.1:4880` or you set another address in Settings → Monitor. The notch opens when something goes down.
+
+**School mode** (the cap at the top of the panel, or the tray menu) leaves only Study, Dictation, Ask, Converter, Keep Awake and Monitor. Copied YouTube links bring up nothing, Typer is switched off, and Monitor no longer opens the notch by itself. A download already under way keeps its tab until it ends.
 
 The Wallpaper widget is macOS only (MacWall is a Mac app).
 
@@ -56,13 +65,13 @@ dotnet run --project Tests                        # the pure logic, on any OS
 
 The app also compiles on macOS and Linux (`dotnet build NotchKit`), it just doesn't run there.
 
-For checking layouts without a mouse: `NotchKit.exe --open [widget id]` starts expanded, `--settings [general|widgets|keepAwake]` opens Settings.
+For checking layouts without a mouse: `NotchKit.exe --open [widget id]` starts expanded, `--settings [general|widgets|keepAwake|dictation|monitor|study]` opens Settings.
 
 ## Tools it uses
 
 | Tool | Needed for | Installed with |
 |---|---|---|
-| `ffmpeg` | video and audio conversion, WebP output, merging YouTube downloads | `winget install Gyan.FFmpeg` |
+| `ffmpeg` | video and audio conversion, WebP output, merging YouTube downloads, dictation (version 8 or later, built with whisper) | `winget install Gyan.FFmpeg` |
 | `yt-dlp` | YouTube downloads | `winget install yt-dlp.yt-dlp` |
 
 When one is missing, the widget that needs it shows an **Install** button that runs that winget command. NotchKit looks on PATH and in winget's links folder.
@@ -74,9 +83,21 @@ Settings → Keep Awake → **Install Hooks** adds hooks to `%USERPROFILE%\.clau
 ## Where things are kept
 
 - Settings: `%APPDATA%\NotchKit\settings.json`
+- Homework and the focus timer: `%APPDATA%\NotchKit\study.json`; classes: `%APPDATA%\NotchKit\schedule.txt`, as you typed them
+- Notes: `Documents\NotchKit Notes\<year-month-day>.md`. They are yours: NotchKit only adds lines to them
+- Speech models: `%LOCALAPPDATA%\NotchKit\models`. Settings → Dictation deletes them. Recordings are in the temporary folder until they are transcribed
 - OpenAI key: Credential Manager → Web Credentials → NotchKit
 - The lid action saved by the service: `%ProgramData%\NotchKit\lid-saved.json` (only while closed-lid mode is in force)
 
 ## Not verified on Windows yet
 
 The app has been run on Windows 11: the notch, every tab, Settings, focus in the Ask field, the media session, lyrics and limits. Still worth checking: conversions and downloads, the service's power requests (`powercfg /requests` should list "NotchKit Keep Awake"), and the lid action.
+
+Study, Dictation, Monitor and School mode were checked with test programs that stand in for the hardware and for other apps. On a real PC, still to be checked:
+
+- Dictation from a real microphone, unplugging it halfway, and with Windows' microphone access turned off. The tests transcribed recorded audio.
+- "Type it where the cursor is" in real apps: browsers, Word, a terminal, a password field, and coming back to another field of the same window.
+- What is put back after a copy from Word, Excel or a password manager, and with clipboard history on.
+- Ctrl+Alt+D together with the shortcut for the notch, and while recording a new one in Settings.
+- A class or a homework reminder that falls due over a fullscreen app or while the PC sleeps.
+- Monitor against a Vigía that reports what it couldn't check.

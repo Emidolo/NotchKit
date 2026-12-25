@@ -9,7 +9,7 @@ A small panel of tools that lives at the top of the screen: hover over it (or pr
 | macOS (in the MacBook notch) | [`macos/`](macos/README.md) | Swift, SwiftUI |
 | Windows (a notch drawn at the top centre) | [`windows/`](windows/README.md) | C#, WPF, .NET 10, plus a Windows service |
 
-The two are separate native apps with the same tools. They share no code; a change to one is ported to the other by hand. Home, notices and the new Settings of 0.3.0 are on the Mac only for now.
+The two are separate native apps with mostly the same tools. They share no code; a change to one is ported to the other by hand. Home, notices and the new Settings of 0.3.0 are on the Mac only for now; School mode, Study, Dictation and Monitor are on Windows only.
 
 ## Download
 
