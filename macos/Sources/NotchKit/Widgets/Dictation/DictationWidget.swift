@@ -27,15 +27,21 @@ struct Cursor {
 
     /// nil when nobody knows: no permission, no answer in time, or it is in NotchKit itself.
     static func now() -> Cursor? {
-        guard AXIsProcessTrusted() else { return nil }
+        // The notch takes the keyboard without coming to the front.
+        guard AXIsProcessTrusted(), NSApplication.shared.keyWindow == nil else { return nil }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.5)
-        var found: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &found) == .success,
-              let found, CFGetTypeID(found) == AXUIElementGetTypeID() else { return nil }
-        let element = found as! AXUIElement
+        func child(_ parent: AXUIElement, _ name: String) -> AXUIElement? {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(parent, name as CFString, &value) == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            return (value as! AXUIElement)
+        }
+        // Asked of the app in front: the system as a whole often doesn't know its own focused element.
+        let front = child(system, kAXFocusedApplicationAttribute) ?? NSWorkspace.shared.frontmostApplication.map { AXUIElementCreateApplication($0.processIdentifier) }
         var owner: pid_t = 0
-        guard AXUIElementGetPid(element, &owner) == .success, owner != getpid() else { return nil }
+        guard let front, AXUIElementGetPid(front, &owner) == .success, owner != getpid() else { return nil }
+        AXUIElementSetMessagingTimeout(front, 0.5)
+        guard let element = child(front, kAXFocusedUIElementAttribute) else { return nil }
         func attribute(_ name: String) -> String {
             var value: CFTypeRef?
             return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value as? String ?? "" : ""

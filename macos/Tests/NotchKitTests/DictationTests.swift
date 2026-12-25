@@ -61,8 +61,10 @@ private let onNetwork = ProcessInfo.processInfo.environment["NOTCHKIT_NETWORK_TE
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         try Data().write(to: file)
         _ = await runTool(URL(fileURLWithPath: "/usr/bin/open"), ["-e", file.path])
-        try await Task.sleep(for: .seconds(4))
-        return try #require(Cursor.now())
+        // The first one also has to start TextEdit.
+        for _ in 0..<20 where Cursor.now()?.text != true { try await Task.sleep(for: .seconds(1)) }
+        try await Task.sleep(for: .seconds(2))
+        return try #require(Cursor.now(), "In front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "nobody")")
     }
     func value(_ cursor: Cursor) -> String? {
         var value: CFTypeRef?

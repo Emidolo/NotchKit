@@ -203,10 +203,14 @@ private struct NotesList: View {
             if model.notes.isEmpty {
                 EmptyHint(icon: "note.text", title: "No notes today", detail: "They go to a file per day in Documents.").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    Text(model.notes).font(.system(size: 13)).lineSpacing(2).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                ScrollViewReader { scroller in
+                    ScrollView {
+                        Text(model.notes).font(.system(size: 13)).lineSpacing(2).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).id("notes")
+                    }
+                    // The newest are at the end.
+                    .onAppear { scroller.scrollTo("notes", anchor: .bottom) }
+                    .onChange(of: model.notes) { scroller.scrollTo("notes", anchor: .bottom) }
                 }
-                .defaultScrollAnchor(.bottom)
                 .frame(maxHeight: .infinity)
             }
             if let error = model.notesError { Footer(text: error, problem: true) }
@@ -283,9 +287,9 @@ private struct TimetableEditor: View {
                 .lineLimit(2).help(warnings.joined(separator: "\n")).frame(maxWidth: .infinity, alignment: .leading)
         }
         HStack(spacing: 12) {
-            Toggle("Notice before class", isOn: $model.classNotices).fixedSize()
+            Toggle("Class notices", isOn: $model.classNotices).fixedSize().help("Five minutes before each class")
             Spacer(minLength: 0)
-            Picker("Homework reminder", selection: $model.reminderTime) {
+            Picker("Homework at", selection: $model.reminderTime) {
                 Text("Off").tag(-1)
                 ForEach(12..<48, id: \.self) { Text(Schedule.clock($0 * 30)).tag($0 * 30) }
             }
