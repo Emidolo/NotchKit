@@ -29,3 +29,10 @@ jobs:
         working-directory: macos
       - run: make test
         working-directory: macos
+      # To try a pull request on a Mac without building it.
+      - run: make dmg
+        working-directory: macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: macos/build/NotchKit-*.dmg
