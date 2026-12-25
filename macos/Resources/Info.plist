@@ -21,6 +21,8 @@
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>NSAppleEventsUsageDescription</key><string>NotchKit controls playback and volume in Spotify and Music.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key><string>NotchKit shows your next event and tells you before it starts. Your events never leave this Mac.</string>
+	<key>NSMicrophoneUsageDescription</key><string>NotchKit writes down what you say while you dictate. The audio never leaves this Mac and is deleted afterwards.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>NotchKit keeps the notes you write in Study in a folder in Documents.</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

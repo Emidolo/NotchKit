@@ -8,7 +8,7 @@ enum Clipboard {
 
     /// Starts or stops the poll to match what the widgets want. Whatever is already on the clipboard is ignored.
     static func refresh() {
-        let wanted = YouTubeModel.shared.detectClipboard || TyperModel.shared.armed
+        let wanted = (YouTubeModel.shared.detectClipboard && !WidgetStore.shared.schoolMode) || TyperModel.shared.armed
         guard wanted != (timer != nil) else { return }
         timer?.invalidate()
         timer = nil
@@ -28,7 +28,7 @@ enum Clipboard {
         guard count != lastChangeCount else { return }
         lastChangeCount = count
         guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        YouTubeModel.shared.copied(text)
+        if !WidgetStore.shared.schoolMode { YouTubeModel.shared.copied(text) }
         TyperModel.shared.copied(text)
     }
 }

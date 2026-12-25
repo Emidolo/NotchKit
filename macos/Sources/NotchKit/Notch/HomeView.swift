@@ -30,15 +30,16 @@ struct HomeView: View {
             try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled { UserDefaults.standard.set(true, forKey: "seenHome") }
         }
-        .task {
-            while store.showsMusicOnHome, !Task.isCancelled {
+        .task(id: store.schoolMode) {
+            while showsSong, !Task.isCancelled {
                 await music.refresh()
                 try? await Task.sleep(for: .seconds(5))
             }
         }
     }
 
-    private var showsMusic: Bool { store.showsMusicOnHome && music.player != nil && !music.title.isEmpty }
+    private var showsSong: Bool { store.showsMusicOnHome && !store.schoolMode }
+    private var showsMusic: Bool { showsSong && music.player != nil && !music.title.isEmpty }
 }
 
 /// The cover and the song, which open the Music widget, and the controls you reach for most.
@@ -176,6 +177,9 @@ struct HomeRow: View {
         case Widget.ask.id: return "Ask a question"
         case Widget.typer.id: return "Type out what you copied"
         case Widget.wallpaper.id: return "Change your wallpaper"
+        case Widget.study.id: return StudyModel.shared.phrase
+        case Widget.dictation.id: return DictationModel.shared.phrase
+        case Widget.monitor.id: return MonitorModel.shared.phrase
         case Widget.voice.id: return "Hear Claude’s replies"
         default: return widget.title
         }

@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Preferences.shared.applyShortcut()
         Notices.start()
         CalendarModel.shared.start()
+        StudyModel.shared.start()
+        MonitorModel.shared.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
 
@@ -74,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         KeepAwake.shared.closedLid.revertNow()
         VoiceModel.shared.terminate()
+        DictationModel.shared.terminate()
     }
 
     /// `notchkit://` URLs come from the Claude Code hooks. Files opened with the app
@@ -98,6 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let open = item(NotchController.shared.expanded ? "Close Notch" : "Open Notch", #selector(toggleNotch))
         if Preferences.shared.shortcutEnabled, !Preferences.shared.shortcutRefused { open.title += "   " + Preferences.shared.shortcut.label }
         menu.addItem(open)
+        let school = item("School Mode", #selector(toggleSchool))
+        school.state = WidgetStore.shared.schoolMode ? .on : .off
+        menu.addItem(school)
         menu.addItem(item("Settings…", #selector(showSettings)))
         menu.addItem(.separator())
         menu.addItem(item("Quit NotchKit", #selector(NSApplication.terminate(_:)), target: NSApp))
@@ -111,6 +117,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleNotch() {
         NotchController.shared.toggle()
+    }
+
+    @objc private func toggleSchool() {
+        WidgetStore.shared.schoolMode.toggle()
     }
 
     @objc private func showSettings() {

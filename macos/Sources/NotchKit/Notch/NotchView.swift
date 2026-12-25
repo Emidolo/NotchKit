@@ -13,7 +13,7 @@ struct NotchView: View {
     /// The song's colors are behind every page, so going from one to another doesn't change the room you're in.
     private var glows: Bool {
         let store = WidgetStore.shared
-        return !MusicModel.shared.title.isEmpty && (store.showsMusicOnHome || notch.current?.id == Widget.music.id)
+        return !MusicModel.shared.title.isEmpty && ((store.showsMusicOnHome && !store.schoolMode) || notch.current?.id == Widget.music.id)
     }
 
     var body: some View {
@@ -127,6 +127,12 @@ private struct ExpandedView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: notch.notch.width)
                 HStack(spacing: 10) {
+                    let school = WidgetStore.shared.schoolMode
+                    iconButton(school ? "graduationcap.fill" : "graduationcap", school ? "Leave school mode" : "School mode: only the tools for studying") {
+                        WidgetStore.shared.schoolMode.toggle()
+                        notch.show(nil)
+                    }
+                    .foregroundStyle(school ? .white : .secondary)
                     iconButton(notch.showsAllTools ? "square.grid.2x2.fill" : "square.grid.2x2", "All tools") {
                         if notch.showsAllTools { notch.show(nil) } else { notch.showAllTools() }
                     }

@@ -40,18 +40,38 @@ struct Shortcut: Codable, Equatable {
 enum HotKey {
     private static var reference: EventHotKeyRef?
     private static var installed = false
+    private static var dictation: EventHotKeyRef?
 
-    /// Makes `shortcut` toggle the notch; nil removes it. False if the system refused the combination.
-    @discardableResult
-    static func set(_ shortcut: Shortcut?) -> Bool {
+    private static func install() {
         if !installed {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-                Task { @MainActor in NotchController.shared.toggle() }
+            InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+                var id = EventHotKeyID()
+                GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                                  MemoryLayout<EventHotKeyID>.size, nil, &id)
+                let dictates = id.id == 2
+                Task { @MainActor in if dictates { DictationModel.shared.toggle() } else { NotchController.shared.toggle() } }
                 return noErr
             }, 1, &spec, nil, nil)
             installed = true
         }
+    }
+
+    /// ⌃⌥D starts and stops dictation, unless the notch itself opens with those keys. False if another app has them.
+    @discardableResult
+    static func setDictation(_ on: Bool) -> Bool {
+        install()
+        if let dictation { UnregisterEventHotKey(dictation) }
+        dictation = nil
+        guard on else { return true }
+        let id = EventHotKeyID(signature: OSType(0x4E4B_4559), id: 2)
+        return RegisterEventHotKey(UInt32(kVK_ANSI_D), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &dictation) == noErr
+    }
+
+    /// Makes `shortcut` toggle the notch; nil removes it. False if the system refused the combination.
+    @discardableResult
+    static func set(_ shortcut: Shortcut?) -> Bool {
+        install()
         if let reference { UnregisterEventHotKey(reference) }
         reference = nil
         guard let shortcut else { return true }

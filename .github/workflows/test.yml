@@ -36,3 +36,23 @@ jobs:
         with:
           name: mac
           path: macos/build/NotchKit-*.dmg
+
+  # What only a Mac can show: the pages as they look, and speech turned into text. Beside the tests, so nobody waits for it.
+  mac-look:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make app CONFIG=debug
+        working-directory: macos
+      - run: Scripts/pictures.sh
+        working-directory: macos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-pictures
+          path: macos/build/pictures
+      - run: brew install --quiet whisper-cpp
+      - run: make test TEST_FLAGS="--filter aVoiceIsWrittenDown"
+        working-directory: macos
+        env:
+          NOTCHKIT_NETWORK_TESTS: 1
