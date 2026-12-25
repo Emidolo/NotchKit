@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -15,28 +16,36 @@ using System.Windows.Threading;
 namespace NotchKit;
 
 /// One tool in the expanded notch. Its view is built once and kept, so typed text survives switching tabs.
-sealed class Widget(string id, string title, string glyph, Func<FrameworkElement> makeView, Func<FrameworkElement?>? indicator = null)
+sealed class Widget(string id, string title, string glyph, Func<FrameworkElement> makeView, Func<FrameworkElement?>? indicator = null, Func<bool>? working = null)
 {
     public string Id => id;
     public string Title => title;
     public string Glyph => glyph;
     /// Small view shown on the collapsed notch while the widget has something going on; null when idle.
     public FrameworkElement? Indicator() => indicator?.Invoke();
+    /// Something it was asked to do is still under way.
+    public bool Working => working?.Invoke() == true;
     FrameworkElement? view;
     public FrameworkElement View => view ??= makeView();
 
     public static readonly Widget Music = new("music", "Music", G.Music, () => new MusicView());
     public static readonly Widget Converter = new("converter", "Converter", G.Convert, () => new ConverterView(),
-        () => ConverterModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null);
+        () => ConverterModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null, () => ConverterModel.Shared.IsRunning);
     public static readonly Widget YouTube = new("youtube", "YouTube", G.Download, () => new YouTubeView(),
-        () => YouTubeModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null);
+        () => YouTubeModel.Shared.Progress is double p ? Ui.ProgressRing(p) : null,
+        () => YouTubeModel.Shared.Downloads.Any(d => d.State is Download.States.Waiting or Download.States.Running));
     public static readonly Widget KeepAwake = new("keepAwake", "Keep Awake", G.Awake, () => new KeepAwakeView(), KeepAwakeView.Indicator);
     public static readonly Widget Ask = new("ask", "Ask", G.Ask, () => new AskView());
-    public static readonly Widget Typer = new("typer", "Typer", G.Keyboard, () => new TyperView(), TyperView.Indicator);
+    public static readonly Widget Typer = new("typer", "Typer", G.Keyboard, () => new TyperView(), TyperView.Indicator,
+        () => TyperModel.Shared.Countdown != null || TyperModel.Shared.Progress != null);
     public static readonly Widget Limits = new("limits", "Limits", G.Gauge, () => new LimitsView());
+    public static readonly Widget Study = new("study", "Study", G.School, () => new StudyView(), StudyView.Indicator);
+    public static readonly Widget Dictation = new("dictation", "Dictation", G.Mic, () => new DictationView(), DictationView.Indicator,
+        () => DictationModel.Shared.Downloading != null);
+    public static readonly Widget Monitor = new("monitor", "Monitor", G.Pulse, () => new MonitorView(), MonitorView.Indicator);
 
     /// Everything the app has, in default order. A new widget is added here.
-    public static readonly Widget[] Registry = [Music, Converter, YouTube, KeepAwake, Ask, Typer, Limits];
+    public static readonly Widget[] Registry = [Music, Converter, YouTube, KeepAwake, Ask, Typer, Limits, Study, Dictation, Monitor];
 }
 
 /// Which widgets are switched on, and in what order.
@@ -46,8 +55,29 @@ static class WidgetStore
     static readonly HashSet<string> disabled = Prefs.Get("disabledWidgets", new HashSet<string>());
 
     public static IEnumerable<Widget> All => order.Select(id => Widget.Registry.First(w => w.Id == id));
-    public static List<Widget> Visible => All.Where(w => !disabled.Contains(w.Id)).ToList();
-    public static bool IsEnabled(string id) => !disabled.Contains(id);
+    /// What stays in school mode. Keep Awake is there because its rules must go on working.
+    static readonly HashSet<string> school = ["study", "dictation", "ask", "converter", "keepAwake", "monitor"];
+
+    /// What is put away or switched off stays until its work is done, or there would be no way to follow or cancel it.
+    public static List<Widget> Visible => All.Where(w => w.Working || IsEnabled(w.Id) && (w.Id != "monitor" || MonitorModel.Shared.Available)).ToList();
+    /// Its switch in Settings.
+    public static bool IsOn(string id) => !disabled.Contains(id);
+    /// Switched on, and not put away by school mode.
+    public static bool IsEnabled(string id) => IsOn(id) && (!SchoolMode || school.Contains(id));
+
+    /// Puts away everything that isn't for studying: no music tab, no download offers for copied links.
+    public static bool SchoolMode
+    {
+        get => schoolMode;
+        set
+        {
+            schoolMode = value;
+            Prefs.Set("schoolMode", value);
+            if (value) TyperModel.Shared.SetArmed(false);
+            Ui.Changed();
+        }
+    }
+    static bool schoolMode = Prefs.Get("schoolMode", false);
 
     /// A switched-off widget also stops working in the background (no keep-awake, no clipboard prompts).
     public static void SetEnabled(string id, bool on)
@@ -122,6 +152,7 @@ sealed class NotchWindow : Window
     readonly ContentControl body = new() { Margin = new Thickness(16, 4, 16, 14), Foreground = Brushes.White };
     readonly FrameworkElement allOff = Ui.EmptyHint(G.Grid, "Every widget is switched off", "Turn some back on in Settings.");
     readonly GlowLayer glow = new();
+    readonly Button school;
     bool ears;
     string tabsShown = "";
     int hoverToken;
@@ -140,7 +171,8 @@ sealed class NotchWindow : Window
         Place();
 
         var strip = new DockPanel { Height = StripHeight, Margin = new Thickness(12, 0, 12, 0) };
-        var right = Ui.Row(6, title, Ui.IconButton(G.Settings, "Settings", () => SettingsWindow.Open(), 13));
+        school = Ui.IconButton(G.School, "School mode", () => WidgetStore.SchoolMode = !WidgetStore.SchoolMode, 13);
+        var right = Ui.Row(6, title, school, Ui.IconButton(G.Settings, "Settings", () => SettingsWindow.Open(), 13));
         DockPanel.SetDock(right, Dock.Right);
         strip.Children.Add(right);
         strip.Children.Add(tabs);
@@ -279,7 +311,8 @@ sealed class NotchWindow : Window
         var current = widgets.FirstOrDefault(w => w.Id == Selected) ?? widgets.FirstOrDefault();
 
         // Tabs are rebuilt only when they change, so a click in progress isn't lost to a progress update.
-        var key = string.Join(",", widgets.Select(w => w.Id)) + "|" + current?.Id;
+        var listening = DictationModel.Shared.Recording;
+        var key = string.Join(",", widgets.Select(w => w.Id)) + "|" + current?.Id + "|" + listening;
         if (key != tabsShown)
         {
             tabsShown = key;
@@ -291,10 +324,19 @@ sealed class NotchWindow : Window
                 tab.Height = 26;
                 tab.Margin = new Thickness(0, 0, 4, 0);
                 tab.Background = widget == current ? Ui.Selected : Brushes.Transparent;
+                // The open panel covers the red dot of the closed notch.
+                if (listening && widget == Widget.Dictation)
+                {
+                    ((TextBlock)tab.Content).Foreground = Ui.Red;
+                    tab.ToolTip = "Dictation, recording";
+                    AutomationProperties.SetName(tab, "Dictation, recording");
+                }
                 tabs.Children.Add(tab);
             }
         }
         title.Text = current?.Title ?? "NotchKit";
+        school.Background = WidgetStore.SchoolMode ? Ui.Selected : Brushes.Transparent;
+        school.ToolTip = WidgetStore.SchoolMode ? "Leave school mode" : "School mode: only the tools for studying";
         var view = current?.View ?? allOff;
         if (body.Content != view) body.Content = view;
         glow.Update(Expanded && current == Widget.Music);
@@ -318,7 +360,7 @@ sealed class NotchWindow : Window
     /// Hides the collapsed notch over fullscreen apps (games, videos, presentations) when Settings asks for it.
     public void UpdateVisibility()
     {
-        var hide = !Expanded && Prefs.Get("hideInFullscreen", false)
+        var hide = !Expanded && !DictationModel.Shared.Recording && Prefs.Get("hideInFullscreen", false)
             && SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4;   // busy, D3D fullscreen, presentation
         if (hide && IsVisible) Hide();
         else if (!hide && !IsVisible) Show();

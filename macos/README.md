@@ -8,6 +8,8 @@ A native macOS app that lives in the MacBook notch. Move up to the notch (or pre
 
 **Notices**: the closed notch says in one line when a song starts, an event is ten minutes away, a conversion or download finishes, the charger is plugged in, the battery reaches 20% and 10%, or headphones connect. It stays quiet over fullscreen apps, and Settings → **Notices** switches it off.
 
+**School mode** (the cap at the top right, or the menu bar icon) leaves only what is for studying: Study, Dictation, Ask and the Converter on Home, plus Calendar, Keep Awake and Monitor in All tools. The song goes from Home and copied links stop asking for attention. What was already running keeps running.
+
 The glass behind every page takes its colors from the song's cover (Settings → **Glow**).
 
 ## Tools
@@ -25,9 +27,17 @@ The glass behind every page takes its colors from the song's cover (Settings →
 - **Ask** — type a question, press Return, and the answer streams in. One question at a time, no chat history. Uses the OpenAI API with your own key (the key button beside the question), which is stored in the login keychain.
 - **Typer** — switch it on, copy text, click where it should go, and three seconds later it is typed there key by key (for fields that refuse paste). Esc stops it. Three speeds.
 - **Calendar** — your next event on Home, and today's and tomorrow's on its page, read from the Mac's own calendar (which can include Google and Outlook accounts). Ten minutes before an event starts the notch says so and counts down. Zoom, Meet, Teams, Webex, FaceTime and Whereby links in an event can be joined with one click. All-day and declined events are left out. Nothing is stored or sent.
+- **Study** — for school, in three pages beside a focus timer.
+  - Timer: 25/5, 50/10 or 15/3 minutes, with a longer break after every fourth focus. It keeps time while the Mac sleeps. The next phase waits for you to start it.
+  - Homework: type it with its date in Spanish or English ("Ensayo para el lunes", "Essay due tomorrow", "Mate 15/01"; day first). If the date could mean something else, it adds none. **No date** or a click on the date takes it off. Done homework goes the day after. A notice tells you once a day (18:00 unless you change it) what is overdue or due today or tomorrow, and waits for a running focus to end.
+  - Notes: each goes with its time to a Markdown file per day in `Documents/NotchKit Notes`.
+  - Classes: one per line, like `lun mié vie 7:00-8:30 Cálculo @ A-204` or `monday to friday 13:00-14:00 History`. The closed notch counts down the last ten minutes, and a notice comes five minutes before.
+- **Dictation** — ⌃⌥D in any app, or the button, starts and stops it, for up to five minutes. The shortcut is taken only once Dictation is set up, and the gear switches it off, for example if Rectangle uses those keys. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) writes it down on this Mac, in Spanish, English or whatever it hears; the speech model (148 or 488 MB) is downloaded once and checked. While the microphone is open the closed notch shows a red dot, also over fullscreen apps (unless "Hide in fullscreen" is on), and the menu bar icon turns into a red microphone; the audio is deleted afterwards. The text is copied, and can be edited or saved as a note. It uses the microphone chosen in System Settings → Sound.
+  - **Type it where the cursor is** (the gear, off at first) types it instead, only if the cursor is still in the text field where you started. Never into a password field. When it can't tell, it copies.
+- **Monitor** — what a self-hosted Vigía server says is down, up, or couldn't be checked, asked every 30 seconds, with a notice when something goes down (not in school mode). It looks for one on this Mac; for one elsewhere, put its address under the gear. macOS allows `http://` only inside your own network, so use `https://` for the rest, such as a Tailscale address.
 - **Limits** — how much of your Claude and Codex limits is used and when each resets. It asks the `claude` and `codex` command-line tools, which have to be installed and signed in; NotchKit never reads their logins, and asking uses no tokens. Checked when it comes on screen, on Home or on its own page, then every minute while it stays there.
 
-While the notch is closed, small indicators beside it show conversion and download progress, the minutes until an event, a keep-awake countdown, Claude Code's status, and a pause mark when you paused the wallpaper.
+While the notch is closed, small indicators beside it show conversion and download progress, the minutes until an event or a class, the focus timer, a red dot while the microphone is open, what Monitor finds down, a keep-awake countdown, Claude Code's status, and a pause mark when you paused the wallpaper.
 
 ## Build and run
 
@@ -62,7 +72,9 @@ That signs the app with the hardened runtime (`Resources/NotchKit.entitlements`)
 
 Run `make install` before turning on **Open at login**: macOS registers the copy that is running, and it should be the one in `/Applications`.
 
-`NOTCHKIT_NETWORK_TESTS=1 make test` also runs the tests that download a short clip from YouTube.
+`NOTCHKIT_NETWORK_TESTS=1 make test` also runs the tests that download a short clip from YouTube, and one that writes down the Mac's own voice (it needs `whisper-cpp`, and downloads and keeps the speech model).
+
+On every pull request GitHub builds the DMG and takes pictures of the new pages (`Scripts/pictures.sh`); both are under the run's artifacts.
 
 ## Tools it uses
 
@@ -71,6 +83,7 @@ Run `make install` before turning on **Open at login**: macOS registers the copy
 | `ffmpeg` | video and audio conversion; merging YouTube downloads | `brew install ffmpeg` |
 | `cwebp` | WebP output | `brew install webp` |
 | `yt-dlp` | YouTube downloads | `brew install yt-dlp` |
+| `whisper-cli` | Dictation | `brew install whisper-cpp` |
 
 NotchKit looks in `/opt/homebrew/bin` and `/usr/local/bin`. When a tool is missing, the widget that needs it shows an **Install** button that runs the `brew install` for you. yt-dlp breaks whenever YouTube changes something; **Update yt-dlp** is in the YouTube widget's "…" menu.
 
@@ -81,9 +94,12 @@ NotchKit looks in `/opt/homebrew/bin` and `/usr/local/bin`. When a tool is missi
 | "NotchKit wants to control Spotify / Music" | first time the Music widget talks to a player | playback control goes through AppleScript |
 | Administrator password | only if you install the closed-lid helper | see below |
 | Calendars | when you click "Show my calendar" | showing your events and telling you before they start |
-| Accessibility | first time you switch Typer on | typing into other apps means posting key events |
+| Microphone | first time you dictate | hearing you |
+| Local network (macOS 15 and later) | only if you give Monitor an address on your network | asking your Vigía server |
+| Documents folder | first time you open Notes in Study | today's notes |
+| Accessibility | first time you switch on Typer, or typing in Dictation | typing into other apps means posting key events |
 
-Nothing else: no Screen Recording, no Full Disk Access. An ad hoc signed build (plain `make app`) is a new app to macOS after every rebuild, so Accessibility and Calendars have to be granted again.
+Nothing else: no Screen Recording, no Full Disk Access. An ad hoc signed build (plain `make app`) is a new app to macOS after every rebuild, so Accessibility, Calendars and the microphone have to be granted again.
 
 ## Closed-lid mode
 
@@ -132,7 +148,8 @@ Sources/NotchKit/
   Notch/               the notch: geometry, window, opening and closing, Home, tiles, file drops, notices
   Widgets/
     Widget.swift       the Widget type and WidgetStore.registry, the central list
-    Music/ Converter/ YouTube/ Wallpaper/ KeepAwake/ Calendar/ Ask/ Typer/ Limits/     one folder per widget: view + view model
+    Music/ Converter/ YouTube/ Wallpaper/ KeepAwake/ Calendar/ Ask/ Typer/ Limits/
+    Study/ Dictation/ Monitor/     one folder per widget: view + view model
   Shared/              running external tools, the global shortcut, the clipboard check
   Settings/            the Settings pages
 Scripts/claude-hooks.py
@@ -141,7 +158,7 @@ Tests/NotchKitTests/
 
 To add a widget: make a folder with its view and view model, declare `static let myWidget = Widget(id:title:icon:) { AnyView(MyView()) }` in an extension of `Widget`, and add it to `WidgetStore.registry`. Pass `indicator:` to show something beside the closed notch.
 
-It is built to sit idle: everything is driven by notifications except a few timers: the song on screen (every 5 seconds), the limits on screen (every minute), the clipboard check (one integer compare a second, off when clipboard detection and Typer are both off) and the process list (every 10 seconds, only while a process rule is on).
+It is built to sit idle: everything is driven by notifications except a few timers: the clock of Study (once a minute), Monitor (every 30 seconds, or 5 minutes when no server was ever found), the song on screen (every 5 seconds), the limits on screen (every minute), the clipboard check (one integer compare a second, off when clipboard detection and Typer are both off) and the process list (every 10 seconds, only while a process rule is on).
 
 ## Known limits
 
@@ -150,7 +167,9 @@ It is built to sit idle: everything is driven by notifications except a few time
 - YouTube video above 1080p is VP9 or AV1, which QuickTime may not play.
 - One Claude status for all sessions: the latest event wins.
 - Process rules match executable names, so a tool running inside another runtime shows up under the runtime's name.
-- Missing tools are installed through Homebrew only.
+- Missing tools are installed through Homebrew only. It has no ready-made whisper.cpp for Intel Macs and builds it there, which can take over an hour.
+- Dictation can only type into apps that tell macOS which text field is in use. Some, like many built on Electron, don't, and there it copies.
+- Study, Dictation, Monitor and School mode are new and have been used on one Mac so far. Typing at the cursor is only tested automatically with TextEdit.
 
 ## License
 

@@ -121,6 +121,6 @@ struct AllToolsView: View {
     let notch: NotchController
 
     var body: some View {
-        TileGrid(tiles: WidgetStore.shared.all.map { tool in Tile(title: tool.title, icon: tool.icon) { notch.show(tool) } }, scale: notch.homeScale)
+        TileGrid(tiles: WidgetStore.shared.offered.map { tool in Tile(title: tool.title, icon: tool.icon) { notch.show(tool) } }, scale: notch.homeScale)
     }
 }

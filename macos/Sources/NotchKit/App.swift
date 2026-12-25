@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "NotchKit")
+        showMicrophone()
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -47,16 +47,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Preferences.shared.applyShortcut()
         Notices.start()
         CalendarModel.shared.start()
+        StudyModel.shared.start()
+        MonitorModel.shared.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
 
         // For checking layouts without a mouse:
         //   open NotchKit.app --args --open [widget id]     starts expanded
+        //   open NotchKit.app --args --open study --study-page notes|classes|timetable
         //   open NotchKit.app --args --first-open --open    plays Home's first appearance again
         //   open NotchKit.app --args --settings [page]      opens Settings
         //   open NotchKit.app --args --launch-at-login      same as switching it on in Settings
         let arguments = CommandLine.arguments
         if arguments.contains("--first-open") { UserDefaults.standard.removeObject(forKey: "seenHome") }
+        if let flag = arguments.firstIndex(of: "--study-page"), let page = arguments.dropFirst(flag + 1).first {
+            StudyModel.shared.editingTimetable = page == "timetable"
+            StudyModel.shared.page = StudyModel.Page(rawValue: page) ?? .classes
+        }
         if let flag = arguments.firstIndex(of: "--open") {
             if let id = arguments.dropFirst(flag + 1).first, !id.hasPrefix("--") { NotchController.shared.selected = id }
             NotchController.shared.expand()
@@ -74,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         KeepAwake.shared.closedLid.revertNow()
         VoiceModel.shared.terminate()
+        DictationModel.shared.terminate()
     }
 
     /// `notchkit://` URLs come from the Claude Code hooks. Files opened with the app
@@ -87,6 +95,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotchController.shared.expand()
     }
 
+    /// The menu bar icon is a red microphone while it is open: a Mac without a notch has nowhere else to show it.
+    private func showMicrophone() {
+        let open = withObservationTracking { DictationModel.shared.recording } onChange: { [weak self] in
+            Task { @MainActor in self?.showMicrophone() }
+        }
+        statusItem.button?.image = open
+            ? NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "NotchKit, the microphone is on")?.withSymbolConfiguration(.init(paletteColors: [.systemRed]))
+            : NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "NotchKit")
+    }
+
     @objc private func spaceChanged() {
         NotchController.shared.updateVisibility()
     }
@@ -98,6 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let open = item(NotchController.shared.expanded ? "Close Notch" : "Open Notch", #selector(toggleNotch))
         if Preferences.shared.shortcutEnabled, !Preferences.shared.shortcutRefused { open.title += "   " + Preferences.shared.shortcut.label }
         menu.addItem(open)
+        let school = item("School Mode", #selector(toggleSchool))
+        school.state = WidgetStore.shared.schoolMode ? .on : .off
+        menu.addItem(school)
         menu.addItem(item("Settings…", #selector(showSettings)))
         menu.addItem(.separator())
         menu.addItem(item("Quit NotchKit", #selector(NSApplication.terminate(_:)), target: NSApp))
@@ -111,6 +132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleNotch() {
         NotchController.shared.toggle()
+    }
+
+    @objc private func toggleSchool() {
+        WidgetStore.shared.schoolMode.toggle()
     }
 
     @objc private func showSettings() {

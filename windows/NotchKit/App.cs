@@ -63,6 +63,8 @@ static class AppHost
     static Forms.NotifyIcon tray = null!;
     /// Windows refused the shortcut, usually because another app has it.
     public static bool ShortcutRefused { get; private set; }
+    public static bool DictationShortcutRefused { get; private set; }
+    static bool dictation, paused;
 
     public static void Start(string[] args)
     {
@@ -71,9 +73,13 @@ static class AppHost
         messages = new HwndSource(new HwndSourceParameters("NotchKit") { ParentWindow = new IntPtr(-3) });
         messages.AddHook(WndProc);
         AddClipboardFormatListener(messages.Handle);
-        ApplyShortcut();
+        ApplyShortcuts();
+        // Dictation was switched on or off.
+        Ui.Refresh += () => { if (dictation != WidgetStore.IsEnabled(Widget.Dictation.Id)) ApplyShortcuts(); };
+        DictationModel.SaveNote = StudyNotes.Append;
         tray = MakeTray();
         KeepAwake.Shared.Start();
+        MonitorModel.Shared.Start();
         _ = Listen();
         Handle(args);
     }
@@ -85,17 +91,32 @@ static class AppHost
         tray.Dispose();
     }
 
-    public static void ApplyShortcut()
+    /// The one the user chose goes first, so Ctrl+Alt+D is theirs if they want it for the notch.
+    public static void ApplyShortcuts()
     {
         UnregisterHotKey(messages.Handle, 1);
+        UnregisterHotKey(messages.Handle, 2);
+        if (paused) return;
         var shortcut = Shortcut.Current;
         ShortcutRefused = Prefs.Get("shortcutEnabled", true) && !RegisterHotKey(messages.Handle, 1, shortcut.Modifiers | MOD_NOREPEAT, shortcut.Key);
+        dictation = WidgetStore.IsEnabled(Widget.Dictation.Id);
+        DictationShortcutRefused = dictation && !RegisterHotKey(messages.Handle, 2, 1 | 2 | MOD_NOREPEAT, 'D');   // Ctrl+Alt+D
         Ui.Changed();
+    }
+
+    /// While Settings records a shortcut: a registered one never reaches the recorder, and would set something off.
+    public static void PauseShortcuts(bool on)
+    {
+        if (paused == on) return;
+        paused = on;
+        ApplyShortcuts();
     }
 
     static IntPtr WndProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message == WM_HOTKEY) NotchWindow.Shared.Toggle();
+        if (message == WM_HOTKEY && paused) return IntPtr.Zero;   // it was already on its way
+        if (message == WM_HOTKEY && wParam == 1) NotchWindow.Shared.Toggle();
+        if (message == WM_HOTKEY && wParam == 2 && WidgetStore.IsEnabled(Widget.Dictation.Id)) DictationModel.Shared.Toggle();
         if (message == WM_CLIPBOARDUPDATE) ClipboardChanged();
         return IntPtr.Zero;
     }
@@ -105,7 +126,8 @@ static class AppHost
         string text;
         try
         {
-            if (!Clipboard.ContainsText()) return;
+            // Dictation marks what it copies, so Typer doesn't type it again.
+            if (!Clipboard.ContainsText() || Clipboard.ContainsData(ClipboardKeeper.Mark)) return;
             text = Clipboard.GetText();
         }
         catch (COMException)
@@ -176,9 +198,11 @@ static class AppHost
     {
         var menu = new Forms.ContextMenuStrip();
         var open = menu.Items.Add("Open Notch", null, (_, _) => NotchWindow.Shared.Toggle());
+        var school = menu.Items.Add("School Mode", null, (_, _) => WidgetStore.SchoolMode = !WidgetStore.SchoolMode);
         menu.Items.Add("Settings…", null, (_, _) => SettingsWindow.Open());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit NotchKit", null, (_, _) => Application.Current.Shutdown());
+        menu.Opening += (_, _) => ((Forms.ToolStripMenuItem)school).Checked = WidgetStore.SchoolMode;
         menu.Opening += (_, _) => open.Text = (NotchWindow.Shared.Expanded ? "Close Notch" : "Open Notch")
             + (Prefs.Get("shortcutEnabled", true) && !ShortcutRefused ? "    " + Shortcut.Current.Label : "");
         var icon = new Forms.NotifyIcon { Icon = TrayIcon(), Text = "NotchKit", ContextMenuStrip = menu, Visible = true };

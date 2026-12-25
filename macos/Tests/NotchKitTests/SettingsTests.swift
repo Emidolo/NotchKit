@@ -58,3 +58,8 @@ private func key(_ characters: String, code: Int, _ flags: NSEvent.ModifierFlags
 @MainActor @Test func oldTyperSpeedsFindTheirTile() {
     #expect([5, 40, 60, 200].map(TyperView.nearest) == [15, 40, 40, 120])
 }
+
+@MainActor @Test func schoolModeOnlyOffersToolsThatExist() {
+    let ids = Set(WidgetStore.registry.map(\.id))
+    #expect(WidgetStore.school.allSatisfy(ids.contains) && WidgetStore.school.count > WidgetStore.homeLimit)
+}

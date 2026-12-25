@@ -13,14 +13,16 @@ struct NotchView: View {
     /// The song's colors are behind every page, so going from one to another doesn't change the room you're in.
     private var glows: Bool {
         let store = WidgetStore.shared
-        return !MusicModel.shared.title.isEmpty && (store.showsMusicOnHome || notch.current?.id == Widget.music.id)
+        return !MusicModel.shared.title.isEmpty && ((store.showsMusicOnHome && !store.schoolMode) || notch.current?.id == Widget.music.id)
     }
 
     var body: some View {
         // Reading the indicators here makes this view follow the widgets' progress.
         // ponytail: first indicator left of the notch, the rest share the right; widen the ears if that gets crowded.
-        let indicators = WidgetStore.shared.all.compactMap { $0.indicator?() }
-        let ears = !indicators.isEmpty && !notch.overFullscreen && (notch.drawn || !notch.notch.isEmpty)
+        // Over a fullscreen app only the open microphone shows.
+        let shown = !notch.overFullscreen ? WidgetStore.shared.all : DictationModel.shared.recording ? [.dictation] : []
+        let indicators = shown.compactMap { $0.indicator?() }
+        let ears = !indicators.isEmpty && (notch.drawn || !notch.notch.isEmpty)
         let closed = notch.closedSize(ears: ears), edge = notch.edge, open = notch.expanded
         let size = open ? notch.expandedSize : notch.touched ? swollen(closed) : closed
         let alignment: Alignment = switch edge {
@@ -127,6 +129,12 @@ private struct ExpandedView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: notch.notch.width)
                 HStack(spacing: 10) {
+                    let school = WidgetStore.shared.schoolMode
+                    iconButton(school ? "graduationcap.fill" : "graduationcap", school ? "Leave school mode" : "School mode: only the tools for studying") {
+                        WidgetStore.shared.schoolMode.toggle()
+                        notch.show(nil)
+                    }
+                    .foregroundStyle(school ? .white : .secondary)
                     iconButton(notch.showsAllTools ? "square.grid.2x2.fill" : "square.grid.2x2", "All tools") {
                         if notch.showsAllTools { notch.show(nil) } else { notch.showAllTools() }
                     }

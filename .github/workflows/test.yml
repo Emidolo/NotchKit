@@ -29,3 +29,32 @@ jobs:
         working-directory: macos
       - run: make test
         working-directory: macos
+      # To try a pull request on a Mac without building it.
+      - run: make dmg
+        working-directory: macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: macos/build/NotchKit-*.dmg
+
+  # What only a Mac can show: the pages as they look, and dictation typed into another app. Beside the tests, so nobody waits for it.
+  mac-look:
+    # Intel, so both kinds of Mac get tried, and because the others are often all taken.
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: make app CONFIG=debug
+        working-directory: macos
+      - run: make test TEST_FLAGS="--filter 'dictationIsTypedIntoAnotherApp'"
+        working-directory: macos
+        env:
+          NOTCHKIT_NETWORK_TESTS: 1
+      - run: Scripts/pictures.sh
+        if: always()
+        working-directory: macos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-pictures
+          path: macos/build/pictures

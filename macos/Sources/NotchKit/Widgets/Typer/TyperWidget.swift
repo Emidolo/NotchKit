@@ -106,7 +106,7 @@ final class TyperModel {
         }
     }
 
-    private static func post(_ keystroke: Typer.Keystroke) {
+    static func post(_ keystroke: Typer.Keystroke) {
         let source = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
             let event: CGEvent?
