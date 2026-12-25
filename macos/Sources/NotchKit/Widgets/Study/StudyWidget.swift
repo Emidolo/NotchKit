@@ -154,7 +154,8 @@ final class StudyModel {
         if let next = Schedule.announce(classes, now: now), next.start != announced {
             announced = next.start
             if classNotices {
-                page = .classes
+                // Not while something may be being written on another page.
+                if !NotchController.shared.expanded { page = .classes }
                 let detail = ["in \(Study.minutes(next.start.timeIntervalSince(now))) min", next.lesson.room].compactMap { $0 }.joined(separator: " · ")
                 Notices.post(Notice(icon: "book.fill", title: next.lesson.name, detail: detail, page: Widget.study.id))
             }

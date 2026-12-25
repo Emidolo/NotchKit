@@ -57,7 +57,7 @@ enum HotKey {
         }
     }
 
-    /// ⌃⌥D starts and stops dictation, unless the notch itself opens with those keys. False if another app has them.
+    /// ⌃⌥D starts and stops dictation, unless the notch itself opens with those keys. False if the system refused them: another app having them too goes unnoticed.
     @discardableResult
     static func setDictation(_ on: Bool) -> Bool {
         install()

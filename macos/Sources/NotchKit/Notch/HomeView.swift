@@ -144,9 +144,10 @@ struct HomeRow: View {
         return Agenda.next(model.events, now: now).flatMap { Agenda.canJoin($0, now: now) ? $0 : nil }
     }
 
-    /// Keep Awake is a switch you flip right here and a video call is joined; everything else opens its widget.
+    /// Keep Awake is a switch you flip right here, a video call is joined and an open microphone is closed; everything else opens its widget.
     private func act() {
         if widget.id == Widget.calendar.id, let call { return CalendarModel.shared.join(call) }
+        if widget.id == Widget.dictation.id, DictationModel.shared.recording { return DictationModel.shared.toggle() }
         let keepAwake = KeepAwake.shared
         guard widget.id == Widget.keepAwake.id else { return notch.show(widget) }
         if keepAwake.manualUntil != nil {

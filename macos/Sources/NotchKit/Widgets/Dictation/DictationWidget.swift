@@ -95,6 +95,7 @@ final class DictationModel {
     @ObservationIgnored private var limit: Task<Void, Never>?
     @ObservationIgnored private var download: Task<Void, Never>?
     @ObservationIgnored private var cursor: Cursor?
+    @ObservationIgnored private var typing = false
 
     var model: Dictation.Model { Dictation.models.first { $0.id == modelID } ?? Dictation.models[0] }
     private var modelFile: URL { Self.models.appendingPathComponent(model.file) }
@@ -106,6 +107,7 @@ final class DictationModel {
         _ = ToolInstaller.shared.revision
         return Tool.find("whisper-cli") != nil
     }
+    var ready: Bool { hasWhisper && hasModel }
 
     private init() {
         // Left behind only if NotchKit was killed.
@@ -114,19 +116,20 @@ final class DictationModel {
 
     // MARK: Dictating
 
-    /// The microphone button, and ⌃⌥D. Does nothing while the last dictation is still being written.
+    /// The microphone button, and ⌃⌥D. While the last dictation is being written down it does nothing, so an impatient
+    /// second press doesn't lose it; once the text is being typed, it stops that.
     func toggle() {
         switch step {
         case .idle: start()
         case .starting: cancel()
         case .recording: finish()
-        case .writing: break
+        case .writing: if typing { cancel() }
         }
     }
 
     private func start() {
         (message, failed) = (nil, false)
-        guard hasWhisper, hasModel else {
+        guard ready else {
             // The page says what is missing.
             NotchController.shared.show(.dictation)
             if !NotchController.shared.expanded { NotchController.shared.peek() }
@@ -192,7 +195,7 @@ final class DictationModel {
         limit?.cancel()
         recorder?.stop()
         if let url = recorder?.url { try? FileManager.default.removeItem(at: url) }
-        (recorder, started, cursor, step) = (nil, nil, nil, .idle)
+        (recorder, started, cursor, typing, step) = (nil, nil, nil, false, .idle)
     }
 
     private func end(_ problem: String) {
@@ -213,6 +216,7 @@ final class DictationModel {
     private func deliver(_ text: String) async {
         var why: String?
         if typesAtCursor {
+            typing = true
             why = await Self.type(text, from: cursor)
             guard !Task.isCancelled else { return }
             if why == nil {
@@ -223,6 +227,8 @@ final class DictationModel {
         }
         close()
         copy()
+        // Typer would type it out, maybe into the very password field it was just kept out of.
+        Clipboard.ignoreChange()
         if let why { message = "Copied, not typed: \(why)" }
         Notices.post(Notice(icon: "doc.on.doc", title: why == nil ? "Copied" : "Copied, not typed", detail: why ?? text, page: Widget.dictation.id))
     }
@@ -231,7 +237,7 @@ final class DictationModel {
     static func type(_ text: String, from cursor: Cursor?) async -> String? {
         for (index, character) in text.enumerated() {
             // Looked at again on the way: the cursor may move to another field, or to a password.
-            if index % 10 == 0, let why = Cursor.whyNotType(from: cursor) { return index == 0 ? why : why + " (some of it was typed)" }
+            if index % 10 == 0 || IsSecureEventInputEnabled(), let why = Cursor.whyNotType(from: cursor) { return index == 0 ? why : why + " (some of it was typed)" }
             TyperModel.post(.text(String(character)))
             try? await Task.sleep(for: .milliseconds(8))
             if Task.isCancelled { return nil }
@@ -298,6 +304,7 @@ final class DictationModel {
             follow.cancel()
             progress = nil
             revision += 1
+            Preferences.shared.applyShortcut()
         }
     }
 
@@ -330,6 +337,7 @@ final class DictationModel {
 
 struct DictationView: View {
     @Bindable private var model = DictationModel.shared
+    @Bindable private var preferences = Preferences.shared
     @State private var settingUp = false
     @State private var saving = false
 
@@ -347,25 +355,25 @@ struct DictationView: View {
             }
         }
         .controlSize(.small)
+        .onChange(of: model.ready, initial: true) { preferences.applyShortcut() }
     }
-
-    private var ready: Bool { model.hasWhisper && model.hasModel }
 
     private var status: String {
         if let message = model.message { return message }
-        if Preferences.shared.dictationShortcutRefused { return "Another app is using ⌃⌥D, so start from here" }
+        if preferences.dictationShortcutRefused { return "⌃⌥D is taken, so start from here" }
+        if !preferences.dictationShortcut { return "The audio never leaves this Mac" }
         return "⌃⌥D starts and stops it in any app. The audio never leaves this Mac"
     }
 
     private var microphone: some View {
-        Button { model.toggle() } label: {
+        Button { if model.step == .writing { model.cancel() } else { model.toggle() } } label: {
             VStack(spacing: 6) {
                 if model.step == .writing { ProgressView() } else {
                     Image(systemName: model.recording ? "stop.fill" : "mic.fill").font(.system(size: 26, weight: .medium)).frame(height: 32)
                 }
                 Group {
                     if model.step == .recording, let started = model.started { Text(started, style: .timer).monospacedDigit() } else {
-                        Text(model.step == .writing ? "Writing…" : model.step == .starting ? "Starting…" : "Dictate")
+                        Text(model.step == .writing ? "Writing… Stop" : model.step == .starting ? "Starting…" : "Dictate")
                     }
                 }
                 .font(.system(size: 13, weight: .semibold))
@@ -376,9 +384,9 @@ struct DictationView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!ready || model.step == .writing)
-        .opacity(ready ? 1 : 0.45)
-        .accessibilityLabel(model.recording ? "Stop and write it down" : "Dictate")
+        .disabled(!model.ready && model.step == .idle)
+        .opacity(model.ready || model.step != .idle ? 1 : 0.45)
+        .accessibilityLabel(model.recording ? "Stop and write it down" : model.step == .writing ? "Stop writing it down" : "Dictate")
     }
 
     @ViewBuilder private var result: some View {
@@ -429,7 +437,11 @@ struct DictationView: View {
             if model.hasModel { iconButton("trash", "Delete this model") { model.deleteModel() }.foregroundStyle(.secondary) }
         }
         .disabled(model.progress != nil || model.step != .idle)
-        Toggle("Type it where the cursor is", isOn: Binding(get: { model.typesAtCursor }, set: { model.setTypesAtCursor($0) }))
-            .help("Only into the text field where you started, and never into a password. Otherwise it is copied.")
+        HStack(spacing: 16) {
+            Toggle("Type it where the cursor is", isOn: Binding(get: { model.typesAtCursor }, set: { model.setTypesAtCursor($0) }))
+                .help("Only into the text field where you started, and never into a password. Otherwise it is copied.")
+            Toggle("⌃⌥D", isOn: $preferences.dictationShortcut)
+                .help("Starts and stops dictation in any app. Turn it off if another app, such as Rectangle, uses these keys.")
+        }
     }
 }

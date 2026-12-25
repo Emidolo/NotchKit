@@ -395,12 +395,17 @@ enum Study {
         folder.appendingPathComponent("\(Day(now, in: zone)).md")
     }
 
+    private static let writingNote = NSLock()
+
     /// Adds "- 14:05 text" to the end of the day's file.
     static func appendNote(_ text: String, in folder: URL, _ now: Date, in zone: TimeZone = .current) throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var line = String(format: "- %02d:%02d ", calendar.component(.hour, from: now), calendar.component(.minute, from: now)) + lines.joined(separator: " ") + "\n"
+        // Two notes at once would land on top of each other.
+        writingNote.lock()
+        defer { writingNote.unlock() }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = noteFile(in: folder, now, in: zone)
         if !FileManager.default.fileExists(atPath: url.path) { try Data().write(to: url, options: .withoutOverwriting) }

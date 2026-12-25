@@ -23,6 +23,9 @@ enum Clipboard {
         self.timer = timer
     }
 
+    /// What NotchKit itself just copied isn't something to react to.
+    static func ignoreChange() { lastChangeCount = NSPasteboard.general.changeCount }
+
     private static func check() {
         let count = NSPasteboard.general.changeCount
         guard count != lastChangeCount else { return }

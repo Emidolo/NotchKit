@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "NotchKit")
+        showMicrophone()
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -93,6 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ConverterModel.shared.add(files)
         NotchController.shared.selected = Widget.converter.id
         NotchController.shared.expand()
+    }
+
+    /// The menu bar icon is a red microphone while it is open: a Mac without a notch has nowhere else to show it.
+    private func showMicrophone() {
+        let open = withObservationTracking { DictationModel.shared.recording } onChange: { [weak self] in
+            Task { @MainActor in self?.showMicrophone() }
+        }
+        statusItem.button?.image = open
+            ? NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "NotchKit, the microphone is on")?.withSymbolConfiguration(.init(paletteColors: [.systemRed]))
+            : NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "NotchKit")
     }
 
     @objc private func spaceChanged() {

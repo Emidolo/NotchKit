@@ -164,5 +164,8 @@ private func inTemporaryFolder(_ body: (URL) throws -> Void) throws {
         try Data("# Mine".utf8).write(to: file)
         try Study.appendNote("x", in: folder, t0, in: zone)
         #expect(try String(contentsOf: file, encoding: .utf8) == "# Mine\n- 10:00 x\n")
+        // Two at once don't land on top of each other.
+        DispatchQueue.concurrentPerform(iterations: 100) { try? Study.appendNote("n\($0)", in: folder, t0, in: zone) }
+        #expect(try String(contentsOf: file, encoding: .utf8).split(separator: "\n").count == 102)
     }
 }

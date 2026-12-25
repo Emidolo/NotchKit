@@ -34,6 +34,13 @@ final class Preferences {
             applyShortcut()
         }
     }
+    /// ⌃⌥D for dictation. Taken only once dictation is set up, as other apps use those keys too.
+    var dictationShortcut = defaults.object(forKey: "dictationShortcut") as? Bool ?? true {
+        didSet {
+            Preferences.defaults.set(dictationShortcut, forKey: "dictationShortcut")
+            applyShortcut()
+        }
+    }
     /// The system refused the shortcut, usually because another app has it.
     private(set) var shortcutRefused = false
     private(set) var dictationShortcutRefused = false
@@ -44,7 +51,7 @@ final class Preferences {
         // The keys the user chose go first, in case they are the ones dictation uses.
         _ = HotKey.setDictation(false)
         shortcutRefused = !HotKey.set(shortcutEnabled ? shortcut : nil)
-        dictationShortcutRefused = !HotKey.setDictation(true)
+        dictationShortcutRefused = !HotKey.setDictation(dictationShortcut && DictationModel.shared.ready)
     }
 
     func setLaunchAtLogin(_ on: Bool) {
