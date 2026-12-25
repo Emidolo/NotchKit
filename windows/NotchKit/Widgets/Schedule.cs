@@ -76,7 +76,8 @@ sealed class ScheduleModel
         if (ScheduleCore.Announce(Classes, now, TimeZoneInfo.Local) is Session next && next.Start != announced)
         {
             announced = next.Start;
-            if (OpenBeforeClass && !notch.Expanded && !DictationModel.Shared.Recording) Open(view => view.ShowSchedule());
+            // Not visible means it is hidden over a fullscreen app, as asked in Settings.
+            if (OpenBeforeClass && !notch.Expanded && notch.IsVisible && !DictationModel.Shared.Recording) Open(view => view.ShowSchedule());
         }
         Remind(now);
 
@@ -90,7 +91,7 @@ sealed class ScheduleModel
     {
         if (!ScheduleCore.ReminderDue(now.DateTime, ReminderTime, reminded)) return;
         // Not now; the next minute asks again.
-        if (NotchWindow.Shared.Expanded || DictationModel.Shared.Recording
+        if (NotchWindow.Shared.Expanded || !NotchWindow.Shared.IsVisible || DictationModel.Shared.Recording
             || StudyModel.Shared.Timer is { Phase: StudyPhase.Focus, Status: StudyStatus.Running }) return;
         // Also when nothing is due, or homework added later in the evening would open the notch at once.
         var today = DateOnly.FromDateTime(now.DateTime);

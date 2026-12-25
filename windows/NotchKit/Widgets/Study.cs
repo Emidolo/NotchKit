@@ -167,7 +167,8 @@ sealed class StudyModel
         if (!WidgetStore.IsEnabled(Widget.Study.Id)) return;
         SystemSounds.Asterisk.Play();
         // Already open: leave whatever is being used there alone, since Peek would also close it.
-        if (NotchWindow.Shared.Expanded) return;
+        // Not visible: it is hidden over a fullscreen app, as asked in Settings. The sound is enough.
+        if (NotchWindow.Shared.Expanded || !NotchWindow.Shared.IsVisible) return;
         NotchWindow.Shared.Selected = Widget.Study.Id;
         NotchWindow.Shared.Peek();
     }
