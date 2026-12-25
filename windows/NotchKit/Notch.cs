@@ -345,7 +345,7 @@ sealed class NotchWindow : Window
     /// Hides the collapsed notch over fullscreen apps (games, videos, presentations) when Settings asks for it.
     public void UpdateVisibility()
     {
-        var hide = !Expanded && Prefs.Get("hideInFullscreen", false)
+        var hide = !Expanded && !DictationModel.Shared.Recording && Prefs.Get("hideInFullscreen", false)
             && SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4;   // busy, D3D fullscreen, presentation
         if (hide && IsVisible) Hide();
         else if (!hide && !IsVisible) Show();

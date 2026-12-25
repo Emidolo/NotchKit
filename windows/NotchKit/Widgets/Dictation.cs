@@ -587,6 +587,9 @@ sealed class DictationView : DockPanel
         var page = Ui.Column(14,
             SettingsWindow.Section("Microphone", microphone, none),
             SettingsWindow.Section("Language", language, SettingsWindow.Note("Auto works out the language by itself. For short phrases, choosing one is more accurate.")),
+            SettingsWindow.Section("Shortcut", SettingsWindow.Note(AppHost.DictationShortcutRefused
+                ? "Ctrl+Alt+D is taken by another app, so dictation starts only from the notch."
+                : "Ctrl+Alt+D starts and stops dictation from any app.")),
             SettingsWindow.Section("Speech model", ModelRow(), SettingsWindow.Note("Small makes fewer mistakes but takes longer. Both run on this PC, on the graphics card when there is one.")),
             SettingsWindow.Section("When it is done",
                 SettingsWindow.Check("Type it where the cursor is", DictationModel.TypeAtCursor, on => Prefs.Set("dictationType", on)),

@@ -63,6 +63,7 @@ static class AppHost
     static Forms.NotifyIcon tray = null!;
     /// Windows refused the shortcut, usually because another app has it.
     public static bool ShortcutRefused { get; private set; }
+    public static bool DictationShortcutRefused { get; private set; }
 
     public static void Start(string[] args)
     {
@@ -71,7 +72,9 @@ static class AppHost
         messages = new HwndSource(new HwndSourceParameters("NotchKit") { ParentWindow = new IntPtr(-3) });
         messages.AddHook(WndProc);
         AddClipboardFormatListener(messages.Handle);
+        DictationShortcutRefused = !RegisterHotKey(messages.Handle, 2, 1 | 2 | MOD_NOREPEAT, 'D');   // Ctrl+Alt+D
         ApplyShortcut();
+        DictationModel.SaveNote = StudyNotes.Append;
         tray = MakeTray();
         KeepAwake.Shared.Start();
         MonitorModel.Shared.Start();
@@ -96,7 +99,8 @@ static class AppHost
 
     static IntPtr WndProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message == WM_HOTKEY) NotchWindow.Shared.Toggle();
+        if (message == WM_HOTKEY && wParam == 1) NotchWindow.Shared.Toggle();
+        if (message == WM_HOTKEY && wParam == 2 && WidgetStore.IsEnabled(Widget.Dictation.Id)) DictationModel.Shared.Toggle();
         if (message == WM_CLIPBOARDUPDATE) ClipboardChanged();
         return IntPtr.Zero;
     }
@@ -106,7 +110,8 @@ static class AppHost
         string text;
         try
         {
-            if (!Clipboard.ContainsText()) return;
+            // Dictation marks what it copies, so Typer doesn't type it again.
+            if (!Clipboard.ContainsText() || Clipboard.ContainsData(DictationModel.ClipboardMark)) return;
             text = Clipboard.GetText();
         }
         catch (COMException)
