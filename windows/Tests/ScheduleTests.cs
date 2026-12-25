@@ -90,6 +90,8 @@ static class ScheduleTests
 
     static void Reminders(Action<bool, string> check)
     {
+        check(ScheduleCore.Parse("lun \ud83d 7-8 X").Problems.Count == 1 && ScheduleCore.Plain("Mi\ud83dé") == "mie", "half an emoji is only a line that can't be read");
+
         var day = new DateOnly(2026, 1, 5);
         bool Due(string now, int time = 18 * 60, int? handled = null) => ScheduleCore.ReminderDue(DateTime.Parse(now), time, handled is int d ? day.AddDays(d) : null);
         check(!Due("2026-01-05 17:59:59") && Due("2026-01-05 18:00") && Due("2026-01-05 23:59", handled: -1), "reminder from its time on, late if asleep");

@@ -354,6 +354,8 @@ sealed class DictationModel
                 // An app that doesn't describe its fields reports its whole window, which looks the same whatever field is in use.
                 var text = type == ControlType.Edit || type == ControlType.Document || type == ControlType.ComboBox
                     || type != ControlType.Window && type != ControlType.Pane && element.GetCurrentPropertyValue(AutomationElement.IsTextPatternAvailableProperty) is true;
+                // A web page or a PDF being read is a document too, but there is nowhere to write in it.
+                if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var value) && ((ValuePattern)value).Current.IsReadOnly) text = false;
                 return new DictationCore.Field(element.GetRuntimeId(), element.Current.IsPassword, text);
             }
             catch (Exception) { return null; }   // whatever the other app throws back, the answer is the same

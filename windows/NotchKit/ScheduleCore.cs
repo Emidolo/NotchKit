@@ -87,8 +87,9 @@ public static class ScheduleCore
         return found.Count > 0 ? [.. found] : throw new FormatException("start with the days, like \"lun mié\" or \"mon wed\".");
     }
 
+    /// Without surrogates: Normalize throws on half an emoji.
     internal static string Plain(string word) =>
-        string.Concat(word.Normalize(NormalizationForm.FormD).Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToLowerInvariant();
+        string.Concat(string.Concat(word.Where(c => !char.IsSurrogate(c))).Normalize(NormalizationForm.FormD).Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToLowerInvariant();
 
     static int Minutes(string time)
     {

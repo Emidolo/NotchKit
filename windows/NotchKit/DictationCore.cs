@@ -68,7 +68,8 @@ public static class DictationCore
     /// No -nostdin: writing "q" to ffmpeg is what stops it with a finished file.
     public static List<string> RecordArguments(IEnumerable<string> input, string wav) =>
         ["-hide_banner", "-v", "error", "-nostats", "-stats_period", "0.2", "-progress", "pipe:1", .. input,
-         "-t", LimitSeconds.ToString(), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav];
+         "-t", LimitSeconds.ToString(), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+         "-flush_packets", "1", wav];   // so what was said is in the file even if ffmpeg has to be killed
 
     /// To be run in the model's folder: a bare file name needs none of the escaping a Windows path does inside a filter.
     /// The queue holds a whole recording, so whisper never gets a sentence cut in two.
