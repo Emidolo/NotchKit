@@ -110,11 +110,15 @@ sealed class SettingsWindow : Window
         Update();
     }
 
-    static TabItem Tab(string title, string id, UIElement content) => new()
+    static TabItem Tab(string title, string id, FrameworkElement content)
     {
-        Header = title, Tag = id,
-        Content = new ScrollViewer { Content = content, Padding = new Thickness(20, 12, 20, 20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-    };
+        content.VerticalAlignment = VerticalAlignment.Top;   // a page shorter than the window starts at the top too
+        return new()
+        {
+            Header = title, Tag = id,
+            Content = new ScrollViewer { Content = content, Padding = new Thickness(20, 12, 20, 20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+        };
+    }
 
     public static StackPanel Section(string title, params UIElement[] rows)
     {
