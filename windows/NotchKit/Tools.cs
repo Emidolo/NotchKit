@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -73,7 +74,7 @@ static class Tool
         catch (IOException) { }   // it quit already; its stderr says why
         // Drained alongside stdout so a noisy tool can't fill the pipe and stall.
         var errors = process.StandardError.ReadToEndAsync();
-        using var registration = cancel.Register(() => { try { process.Kill(true); } catch (InvalidOperationException) { } });
+        using var registration = cancel.Register(() => { try { process.Kill(true); } catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException) { } });
         var lines = new List<string>();
         while (await process.StandardOutput.ReadLineAsync() is string line)
         {

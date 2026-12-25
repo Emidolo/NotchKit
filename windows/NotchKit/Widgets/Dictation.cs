@@ -22,8 +22,6 @@ namespace NotchKit;
 /// Records the microphone with ffmpeg and turns it into text with ffmpeg's whisper filter, all on this PC.
 sealed class DictationModel
 {
-    /// Marks what NotchKit itself puts on the clipboard, so Typer and YouTube don't take it for something the user copied.
-    public const string ClipboardMark = "NotchKit.Own";
     static readonly string models = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotchKit", "models");
     static readonly string recordings = Path.Combine(Path.GetTempPath(), "NotchKit-dictation");
     static readonly HttpClient http = new();
@@ -49,7 +47,10 @@ sealed class DictationModel
     string? probed;
     Task check = Task.CompletedTask;
     public List<DictationCore.Microphone> Microphones { get; private set; } = [];
-    public DictationCore.Microphone? Microphone => Microphones.FirstOrDefault(m => m.Id == Prefs.Get("dictationMicrophone", "")) ?? Microphones.FirstOrDefault();
+    /// Null also when the one chosen in Settings isn't connected.
+    public DictationCore.Microphone? Microphone => DictationCore.Pick(Microphones, Prefs.Get("dictationMicrophone", ""));
+    /// ffmpeg took too long the last time it was asked something.
+    public bool Stalled { get; private set; }
 
     public DictationCore.Model Model => DictationCore.Models.FirstOrDefault(m => m.Id == Prefs.Get("dictationModel", "base")) ?? DictationCore.Models[0];
     public string Language => Prefs.Get("dictationLanguage", "auto");
@@ -75,8 +76,8 @@ sealed class DictationModel
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Application.Current.Exit += (_, _) => Quit();
-        // Switched off in Settings: its red dot is gone from the notch, so the microphone must be too.
-        Ui.Refresh += () => { if (Recording && !WidgetStore.IsEnabled(Widget.Dictation.Id)) Cancel(); };
+        // Switched off in Settings: its red dot is gone from the notch, so the microphone must be too, and nothing may be typed.
+        Ui.Refresh += () => { if (Step != Steps.Idle && !WidgetStore.IsEnabled(Widget.Dictation.Id)) Cancel(); };
     }
 
     void Quit()
@@ -113,15 +114,33 @@ sealed class DictationModel
         if (stamp != probed)
         {
             (Ffmpeg, whisper, probed) = (path, null, stamp);
-            if (path != null) whisper = DictationCore.HasWhisper((await Tool.Run(path, DictationCore.ProbeArguments)).Output);
+            if (path != null)
+            {
+                var answer = await Ask(path, DictationCore.ProbeArguments);
+                if (answer == null) { probed = null; return; }   // so the next check asks again
+                whisper = DictationCore.HasWhisper(answer.Output);
+            }
             microphones = true;
             Ui.Changed();
         }
-        if (whisper != true || !microphones) return;
-        var found = DictationCore.Microphones((await Tool.Run(path!, DictationCore.ListArguments)).Error);
+        if (whisper != true || !microphones || await Ask(path!, DictationCore.ListArguments) is not ToolResult list) return;
+        var found = DictationCore.Microphones(list.Error);
         if (found.SequenceEqual(Microphones)) return;
         Microphones = found;
         Ui.Changed();
+    }
+
+    /// Null when ffmpeg doesn't answer, which a sound driver can cause while it lists the microphones.
+    async Task<ToolResult?> Ask(string ffmpeg, string[] arguments)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var run = Tool.Run(ffmpeg, arguments, cancel: limit.Token);
+        // A process stuck in a driver may outlive being killed.
+        var ended = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(11))) == run;
+        var stalled = !ended || limit.IsCancellationRequested;
+        if (stalled != Stalled) Ui.Changed();
+        Stalled = stalled;
+        return stalled ? null : await run;
     }
 
     // MARK: Dictating
@@ -136,11 +155,12 @@ sealed class DictationModel
     async void Start()
     {
         var window = GetForegroundWindow();
+        var field = TypeAtCursor ? Focused() : Task.FromResult<DictationCore.Field?>(null);
         cancel = new CancellationTokenSource();
         (Step, Elapsed, Message, Failed) = (Steps.Starting, 0, null, false);
         Ui.Changed();
         var show = true;
-        try { show = !await Dictate(window, cancel.Token); }
+        try { show = !await Dictate(window, field, cancel.Token); }
         catch (OperationCanceledException) { show = false; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException) { Fail(e.Message); }
         finally
@@ -156,16 +176,24 @@ sealed class DictationModel
     }
 
     /// One dictation from start to end. True when the text was typed, so there is nothing to show.
-    async Task<bool> Dictate(IntPtr window, CancellationToken token)
+    async Task<bool> Dictate(IntPtr window, Task<DictationCore.Field?> field, CancellationToken token)
     {
-        await Check(Microphones.Count == 0);
-        token.ThrowIfCancellationRequested();
-        if (Missing != Needs.Nothing) return false;   // the panel says what
+        // A check under way may have looked before the microphone was plugged in or pulled out.
+        var checking = !check.IsCompleted;
+        await Task.WhenAny(check).WaitAsync(token);
+        if (!checking || !Stalled) await Check(true).WaitAsync(token);
+        if (Stalled) Fail("ffmpeg took too long to list the microphones. Try again.");
+        if (Stalled || Missing != Needs.Nothing) return false;   // the panel says what
+        if (Microphone is not { } microphone)
+        {
+            Fail("The microphone you chose isn't connected. Connect it, or choose another in Settings.");
+            return false;
+        }
         var (model, language, ffmpeg) = (Model, Language, Ffmpeg!);
 
         Directory.CreateDirectory(recordings);
         wav = Path.Combine(recordings, Guid.NewGuid() + ".wav");
-        var (status, _, error) = await Run(ffmpeg, DictationCore.RecordArguments(DictationCore.MicrophoneInput(Microphone!.Id), wav), recordings, token, line =>
+        var (status, _, error) = await Run(ffmpeg, DictationCore.RecordArguments(DictationCore.MicrophoneInput(microphone.Id), wav), recordings, token, line =>
         {
             if (Formats.ProgressSeconds(line) is not double seconds || seconds <= 0) return;
             (Step, Elapsed) = (Steps.Recording, seconds);
@@ -183,8 +211,11 @@ sealed class DictationModel
         else if (DictationCore.Clean(await Transcribe(ffmpeg, wav, model, language, token)) is var text && text == "") Fail("No speech heard.");
         else
         {
+            // Refresh, which cancels, may not have run yet.
+            if (!WidgetStore.IsEnabled(Widget.Dictation.Id)) Cancel();
+            token.ThrowIfCancellationRequested();
             Text = text;
-            return await Deliver(text, window);
+            return await Deliver(text, window, field, token);
         }
         return false;
     }
@@ -230,7 +261,7 @@ sealed class DictationModel
         running = process;
         try
         {
-            using var registration = token.Register(() => { try { process.Kill(true); } catch (Exception e) when (e is InvalidOperationException or Win32Exception) { } });
+            using var registration = token.Register(() => { try { process.Kill(true); } catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException) { } });
             var errors = process.StandardError.ReadToEndAsync();
             var output = new StringBuilder();
             while (await process.StandardOutput.ReadLineAsync() is string line)
@@ -244,40 +275,55 @@ sealed class DictationModel
 
     // MARK: Handing over the text
 
-    /// True when it was typed into the window the dictation started from; otherwise it is on the clipboard.
-    async Task<bool> Deliver(string text, IntPtr window)
+    /// True when it was typed where the dictation started; otherwise it is on the clipboard, or only in the panel.
+    async Task<bool> Deliver(string text, IntPtr window, Task<DictationCore.Field?> field, CancellationToken token)
     {
         GetWindowThreadProcessId(window, out var owner);
-        var type = TypeAtCursor && window != IntPtr.Zero && owner != Environment.ProcessId;
-        var before = type ? await Clip(Snapshot) : null;
-        if (!await Copy(text)) return false;
-        if (!type) return false;
-
-        // The shortcut's own keys would turn Ctrl+V into something else.
-        for (var i = 0; i < 40 && KeyHeld; i++) await Task.Delay(50);
-        if (KeyHeld || GetForegroundWindow() != window)
+        if (!TypeAtCursor || window == IntPtr.Zero || owner == Environment.ProcessId)
         {
-            Message = KeyHeld ? "Copied. Not typed, because a key was held down." : "Copied. Not typed, because another window is in front now.";
+            await Copy(text);
             return false;
         }
-        var sequence = GetClipboardSequenceNumber();
+        var start = await field;
+        // The shortcut's own keys would turn Ctrl+V into something else.
+        for (var i = 0; i < 40 && KeyHeld; i++) await Task.Delay(50, token);
+
+        var (result, before) = await ClipboardKeeper.Swap(text);
+        if (before == null)
+        {
+            Fail(result == ClipboardKeeper.Result.CantSave ? "Not typed: what you have copied couldn't be put back afterwards. Copy replaces it." : Held);
+            return false;
+        }
+        // As late as possible: saving the clipboard can take a moment.
+        var now = await Focused();
+        var why = KeyHeld ? "because a key was held down" : GetForegroundWindow() != window ? "because another window is in front now" : DictationCore.WhyNotType(start, now);
+        if (!WidgetStore.IsEnabled(Widget.Dictation.Id)) Cancel();
+        if (token.IsCancellationRequested)
+        {
+            await ClipboardKeeper.PutBack(before);
+            throw new OperationCanceledException(token);
+        }
+        if (why != null)
+        {
+            Message = $"Copied. Not typed, {why}.";
+            return false;
+        }
         // ponytail: Windows drops keys sent to an app running as administrator (UIPI); the text is still in the panel.
         foreach (var (key, up) in new (byte, uint)[] { (0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2) }) keybd_event(key, 0, up, IntPtr.Zero);
         Message = "Typed at the cursor.";
         // The app reads the clipboard in its own time. If somebody copied meanwhile, that stays.
         await Task.Delay(800);
-        if (before != null && GetClipboardSequenceNumber() == sequence) await Clip(() => { Clipboard.SetDataObject(before, true); return true; });
-        return true;
+        if (before.Formats.Count == 0 || await ClipboardKeeper.PutBack(before) != ClipboardKeeper.Result.Busy) return true;
+        Fail("Typed, but another app was holding the clipboard, so what you had copied is gone.");
+        return false;
     }
 
-    public async Task<bool> Copy(string text)
+    const string Held = "Another app is holding the clipboard. Try Copy again.";
+
+    public async Task Copy(string text)
     {
-        var data = Marked();
-        data.SetText(text);
-        var copied = await Clip(() => { Clipboard.SetDataObject(data, true); return true; });
-        if (copied) (Message, Failed) = ("Copied.", false); else Fail("Another app is holding the clipboard. Try Copy again.");
+        if (await ClipboardKeeper.Copy(text) == ClipboardKeeper.Result.Done) (Message, Failed) = ("Copied.", false); else Fail(Held);
         Ui.Changed();
-        return copied;
     }
 
     public void Note()
@@ -286,32 +332,24 @@ sealed class DictationModel
         Ui.Changed();
     }
 
-    static DataObject Marked()
+    /// The field with the keyboard focus, asked of the app in front through UI Automation. That app may hang, so it runs
+    /// elsewhere and gives up soon; null means nobody knows.
+    static async Task<DictationCore.Field?> Focused()
     {
-        var data = new DataObject();
-        data.SetData(ClipboardMark, new MemoryStream([1]));
-        return data;
-    }
-
-    /// The clipboard's text with its formatting, to put back later; null when it holds none.
-    static DataObject? Snapshot()
-    {
-        if (!Clipboard.ContainsText()) return null;
-        var data = Marked();
-        foreach (var format in new[] { DataFormats.UnicodeText, DataFormats.Rtf, DataFormats.Html })
-            if (Clipboard.GetData(format) is string text) data.SetData(format, text);
-        return data;
-    }
-
-    /// Only one app can have the clipboard open, so it takes a few tries.
-    static async Task<T?> Clip<T>(Func<T> use)
-    {
-        for (var attempt = 0; attempt < 5; attempt++)
+        var look = Task.Run(() =>
         {
-            try { return use(); }
-            catch (ExternalException) { await Task.Delay(100); }
-        }
-        return default;
+            try
+            {
+                if (AutomationElement.FocusedElement is not AutomationElement element) return null;
+                var type = element.Current.ControlType;
+                // An app that doesn't describe its fields reports its whole window, which looks the same whatever field is in use.
+                var text = type == ControlType.Edit || type == ControlType.Document || type == ControlType.ComboBox
+                    || type != ControlType.Window && type != ControlType.Pane && element.GetCurrentPropertyValue(AutomationElement.IsTextPatternAvailableProperty) is true;
+                return new DictationCore.Field(element.GetRuntimeId(), element.Current.IsPassword, text);
+            }
+            catch (Exception) { return null; }   // whatever the other app throws back, the answer is the same
+        });
+        return await Task.WhenAny(look, Task.Delay(1000)) == look ? await look : null;
     }
 
     static bool KeyHeld => new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(key => (GetAsyncKeyState(key) & 0x8000) != 0);   // Shift, Ctrl, Alt, Win
@@ -390,7 +428,6 @@ sealed class DictationModel
     [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int process);
-    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
 }
@@ -524,11 +561,12 @@ sealed class DictationView : DockPanel
             DictationModel.Needs.Filter => ("This ffmpeg can't transcribe", $"{model.Ffmpeg} was built without whisper. Install the full build, version 8 or later."),
             DictationModel.Needs.Model => ("Dictation needs a speech model", "Downloaded once from Hugging Face. After that it works offline."),
             DictationModel.Needs.Microphone => ("No microphone found", "Connect one, or turn it on in Windows sound settings."),
+            _ when model.Stalled => ("ffmpeg isn't answering", "It took too long. Look again, or restart the PC if it goes on."),
             _ => ("Checking…", ""),
         };
         install.Content = missing is DictationModel.Needs.Ffmpeg or DictationModel.Needs.Filter ? ToolInstaller.Button("ffmpeg") : null;
         download.Visibility = missing == DictationModel.Needs.Model ? Visibility.Visible : Visibility.Collapsed;
-        again.Visibility = missing == DictationModel.Needs.Microphone ? Visibility.Visible : Visibility.Collapsed;
+        again.Visibility = missing == DictationModel.Needs.Microphone || missing == DictationModel.Needs.Checking && model.Stalled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// Pick a model and download it. Its controls stay put while the progress moves, so Cancel can be clicked.
@@ -576,24 +614,30 @@ sealed class DictationView : DockPanel
         var microphone = Ui.Picker("Microphone", v => model.Choose("dictationMicrophone", v));
         var none = SettingsWindow.Note("No microphone found, or ffmpeg isn't installed yet.");
         var language = Ui.Picker("Language", v => model.Choose("dictationLanguage", v));
+        var gone = SettingsWindow.Note("The microphone you chose isn't connected. Connect it or choose another.");
+        gone.Foreground = Ui.Red;
         foreach (var box in new[] { microphone, language }) box.HorizontalAlignment = HorizontalAlignment.Left;
+        var shortcut = SettingsWindow.Note("");
         void Show()
         {
             Ui.SetOptions(microphone, model.Microphones.Select(m => (m.Name, m.Id)), model.Microphone?.Id ?? "");
-            microphone.Visibility = model.Microphone == null ? Visibility.Collapsed : Visibility.Visible;
-            none.Visibility = model.Microphone == null ? Visibility.Visible : Visibility.Collapsed;
+            var any = model.Microphones.Count > 0;
+            microphone.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            none.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+            gone.Visibility = any && model.Microphone == null ? Visibility.Visible : Visibility.Collapsed;
+            shortcut.Text = AppHost.DictationShortcutRefused
+                ? "Ctrl+Alt+D is already taken, by another app or by your shortcut for the notch, so dictation starts only from the notch."
+                : "Ctrl+Alt+D starts and stops dictation from any app while Dictation is switched on.";
             Ui.SetOptions(language, DictationCore.Languages, model.Language);
         }
         var page = Ui.Column(14,
-            SettingsWindow.Section("Microphone", microphone, none),
+            SettingsWindow.Section("Microphone", microphone, gone, none),
             SettingsWindow.Section("Language", language, SettingsWindow.Note("Auto works out the language by itself. For short phrases, choosing one is more accurate.")),
-            SettingsWindow.Section("Shortcut", SettingsWindow.Note(AppHost.DictationShortcutRefused
-                ? "Ctrl+Alt+D is taken by another app, so dictation starts only from the notch."
-                : "Ctrl+Alt+D starts and stops dictation from any app.")),
+            SettingsWindow.Section("Shortcut", shortcut),
             SettingsWindow.Section("Speech model", ModelRow(), SettingsWindow.Note("Small makes fewer mistakes but takes longer. Both run on this PC, on the graphics card when there is one.")),
             SettingsWindow.Section("When it is done",
                 SettingsWindow.Check("Type it where the cursor is", DictationModel.TypeAtCursor, on => Prefs.Set("dictationType", on)),
-                SettingsWindow.Note("Pastes into the window you were in when you started, then puts back the text you had copied. If another window is in front by then, the text is only copied.")));
+                SettingsWindow.Note("Pastes into the field you were in when you started, then puts back what you had copied. If the cursor has moved, it is a password field, or Windows can't tell, the text is only copied.")));
         WhileLoaded(page, Show);
         page.Loaded += (_, _) => _ = model.Check(true);
         return page;

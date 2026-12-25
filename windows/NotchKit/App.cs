@@ -127,7 +127,7 @@ static class AppHost
         try
         {
             // Dictation marks what it copies, so Typer doesn't type it again.
-            if (!Clipboard.ContainsText() || Clipboard.ContainsData(DictationModel.ClipboardMark)) return;
+            if (!Clipboard.ContainsText() || Clipboard.ContainsData(ClipboardKeeper.Mark)) return;
             text = Clipboard.GetText();
         }
         catch (COMException)

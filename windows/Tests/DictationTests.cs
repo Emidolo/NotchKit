@@ -41,6 +41,20 @@ static class DictationTests
               && DictationCore.Listen(Wav(32000, 3)) == DictationCore.Sound.Silent
               && DictationCore.Listen(Wav(32000, short.MinValue)) == DictationCore.Sound.Ok, "dictation too short, silent, fine");
 
+        check(DictationCore.Pick(devices, "")?.Id == devices[0].Id && DictationCore.Pick(devices, devices[1].Id) == devices[1]
+              && DictationCore.Pick(devices, "unplugged") == null && DictationCore.Pick([], "") == null, "the chosen microphone or none");
+
+        DictationCore.Field a = new([1, 2], false, true), same = new([1, 2], false, true), b = new([1, 3], false, true);
+        check(DictationCore.WhyNotType(a, same) == null, "typed into the same field");
+        foreach (var (start, now, what) in new (DictationCore.Field?, DictationCore.Field?, string)[]
+                 { (a, b, "another field"), (a, null, "unknown now"), (null, a, "unknown at the start"), (null, null, "unknown"), (a, a with { Password = true }, "a password"),
+                   (a with { Password = true }, a, "a password at the start"), (a with { Text = false }, a with { Text = false }, "no text field"), (new([], false, true), new([], false, true), "no id") })
+            check(DictationCore.WhyNotType(start, now) != null, "not typed: " + what);
+
+        check(DictationCore.CanPutBack(0, [], false) && DictationCore.CanPutBack(3, ["FileContents"], true) && !DictationCore.CanPutBack(3, ["FileContents"], false)
+              && !DictationCore.CanPutBack(3, ["Preferred DropEffect"], true) && DictationCore.CanPutBack(2, ["System.Drawing.Bitmap"], false)
+              && !DictationCore.CanPutBack(0, ["System.Drawing.Bitmap"], false), "what can be put back on the clipboard");
+
         // Downloading
         var received = new MemoryStream();
         Task Take(ReadOnlyMemory<byte> bytes) { received.Write(bytes.Span); return Task.CompletedTask; }

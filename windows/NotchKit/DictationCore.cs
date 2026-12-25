@@ -32,6 +32,10 @@ public static class DictationCore
 
     public sealed record Microphone(string Name, string Id);
 
+    /// The chosen one, or the first when none was chosen. Null when the chosen one is gone: another may be listening to another room.
+    public static Microphone? Pick(List<Microphone> connected, string chosen) =>
+        chosen == "" ? connected.FirstOrDefault() : connected.FirstOrDefault(m => m.Id == chosen);
+
     /// Microphones in the output of `ffmpeg -list_devices true -f dshow -i dummy`, which looks like:
     ///   [in#0 @ 0…] "Microphone (USB)" (audio)
     ///   [in#0 @ 0…]   Alternative name "@device_cm_{…}\wave_{…}"
@@ -89,6 +93,28 @@ public static class DictationCore
     public static string Clean(string output) =>
         string.Join(" ", output.Split('\n').Select(l => Regex.Replace(l, @"\s+", " ").Trim())
             .Where(l => l.Length > 0 && !Regex.IsMatch(l, @"^(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|[♪♫ ]+)\.?$")));
+
+    /// What has the keyboard focus. `Text` is whether it is a place to write.
+    public sealed record Field(int[] Id, bool Password, bool Text);
+
+    /// Why the text must not be typed, given the focus when the dictation started and now; null when it may.
+    /// Null fields are those Windows couldn't tell in time.
+    public static string? WhyNotType(Field? start, Field? now)
+    {
+        if (start is { Password: true } || now is { Password: true }) return "because that is a password field";
+        if (start is not { Text: true, Id.Length: > 0 } || now is not { Text: true, Id.Length: > 0 }) return "because it isn't clear where the cursor is";
+        return start.Id.SequenceEqual(now.Id) ? null : "because the cursor is somewhere else now";
+    }
+
+    /// How password managers ask for a copy to stay out of the clipboard history and the cloud.
+    public static readonly string[] PrivacyFormats =
+        ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "Clipboard Viewer Ignore"];
+
+    /// Whether the clipboard can be restored with `kept` formats read and `lost` ones that couldn't be. Two kinds may go missing:
+    /// .NET apps name their own classes (System.Drawing.Bitmap) beside the real picture, and Explorer lists some it doesn't fill
+    /// in beside the files. Of those only the effect matters, which tells a cut from a copy.
+    public static bool CanPutBack(int kept, IReadOnlyCollection<string> lost, bool files) =>
+        lost.Count == 0 || kept > 0 && lost.All(f => f.StartsWith("System.", StringComparison.Ordinal) || files && f != "Preferred DropEffect");
 
     /// Reads to the end. Throws an IOException when nothing arrives for as long as `patience`, and OperationCanceledException only for `cancel`.
     public static async Task Receive(Stream source, TimeSpan patience, Func<ReadOnlyMemory<byte>, Task> take, CancellationToken cancel)
