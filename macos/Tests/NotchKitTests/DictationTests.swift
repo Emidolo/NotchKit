@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import NotchKit
 
@@ -48,8 +48,38 @@ private let onNetwork = ProcessInfo.processInfo.environment["NOTCHKIT_NETWORK_TE
     let wav = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
     defer { try? FileManager.default.removeItem(at: wav) }
     let said = await runTool(URL(fileURLWithPath: "/usr/bin/say"), ["-o", wav.path, "--data-format=LEI16@16000", "The essay is due on Monday morning."])
-    #expect(said.status == 0 && Dictation.listen(try Data(contentsOf: wav)) == .fine)
+    let sound = Dictation.listen(try Data(contentsOf: wav))
+    #expect(said.status == 0 && sound == .fine)
     let whisper = try #require(Tool.find("whisper-cli")), file = DictationModel.models.appendingPathComponent(model.model.file)
     let result = await runTool(whisper, Dictation.arguments(wav: wav, model: file, language: "auto"))
     #expect(Dictation.clean(result.output).lowercased().contains("monday morning"), "\(result)")
+}
+
+/// Types into TextEdit for real, so it only runs where nobody is using the Mac and the terminal has the Accessibility permission.
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] != nil && onNetwork && AXIsProcessTrusted())) func dictationIsTypedIntoAnotherApp() async throws {
+    func open(_ name: String) async throws -> Cursor {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try Data().write(to: file)
+        _ = await runTool(URL(fileURLWithPath: "/usr/bin/open"), ["-e", file.path])
+        try await Task.sleep(for: .seconds(4))
+        return try #require(Cursor.now())
+    }
+    func value(_ cursor: Cursor) -> String? {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(cursor.element, kAXValueAttribute as CFString, &value)
+        return value as? String
+    }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString("mine", forType: .string)
+    let first = try await open("one.txt")
+    #expect(first.text && !first.password)
+    let text = "¿Mañana hay examen? Sí, a las 7:30 — trae lápiz."
+    let problem = await DictationModel.type(text, from: first)
+    try await Task.sleep(for: .seconds(1))
+    #expect(problem == nil && value(first) == text)
+    #expect(NSPasteboard.general.string(forType: .string) == "mine")
+    // The cursor went to another document meanwhile.
+    let second = try await open("two.txt")
+    let refused = await DictationModel.type("no", from: first)
+    #expect(refused != nil && value(second) == "")
 }

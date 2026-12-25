@@ -32,10 +32,18 @@ picture() { # name, seconds, arguments
     pgrep -x NotchKit >/dev/null || { echo "NotchKit is gone after $name" >&2; ls ~/Library/Logs/DiagnosticReports >&2; exit 1; }
 }
 picture study 5 --open study
+picture notes 4 --open study --study-page notes
+picture classes 4 --open study --study-page classes
+picture timetable 4 --open study --study-page timetable
 picture dictation 4 --open dictation
 picture monitor 4 --open monitor
 picture all-tools 4 --open all-tools
-picture closed 4
+# A Mac without a camera notch draws the closed one only on the other sides.
+defaults write $id notchEdge bottom
+printf 'domingo a sabado %s-24:00 Cálculo @ A-204\n' "$(date -v+5M +%H:%M)" > "$data/schedule.txt"
+picture notice 2
+picture closed 7
+defaults delete $id notchEdge
 defaults write $id schoolMode -bool true
 picture school-home 4 --open
 picture school-tools 4 --open all-tools

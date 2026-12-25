@@ -54,11 +54,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // For checking layouts without a mouse:
         //   open NotchKit.app --args --open [widget id]     starts expanded
+        //   open NotchKit.app --args --open study --study-page notes|classes|timetable
         //   open NotchKit.app --args --first-open --open    plays Home's first appearance again
         //   open NotchKit.app --args --settings [page]      opens Settings
         //   open NotchKit.app --args --launch-at-login      same as switching it on in Settings
         let arguments = CommandLine.arguments
         if arguments.contains("--first-open") { UserDefaults.standard.removeObject(forKey: "seenHome") }
+        if let flag = arguments.firstIndex(of: "--study-page"), let page = arguments.dropFirst(flag + 1).first {
+            StudyModel.shared.editingTimetable = page == "timetable"
+            StudyModel.shared.page = StudyModel.Page(rawValue: page) ?? .classes
+        }
         if let flag = arguments.firstIndex(of: "--open") {
             if let id = arguments.dropFirst(flag + 1).first, !id.hasPrefix("--") { NotchController.shared.selected = id }
             NotchController.shared.expand()

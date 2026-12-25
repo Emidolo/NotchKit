@@ -20,7 +20,7 @@ import SwiftUI
 }
 
 /// The text field with the keyboard, as the app in front describes it.
-private struct Cursor {
+struct Cursor {
     let element: AXUIElement
     let password: Bool
     let text: Bool
@@ -207,7 +207,7 @@ final class DictationModel {
     private func deliver(_ text: String) async {
         var why: String?
         if typesAtCursor {
-            why = await type(text)
+            why = await Self.type(text, from: cursor)
             guard !Task.isCancelled else { return }
             if why == nil {
                 close()
@@ -221,8 +221,8 @@ final class DictationModel {
         Notices.post(Notice(icon: "doc.on.doc", title: why == nil ? "Copied" : "Copied, not typed", detail: why ?? text, page: Widget.dictation.id))
     }
 
-    /// Types where the dictation started. Unlike a paste, this leaves what is copied alone. Returns why it didn't, or nil.
-    private func type(_ text: String) async -> String? {
+    /// Types at `cursor`, where the dictation started. Unlike a paste, this leaves what is copied alone. Returns why it didn't, or nil.
+    static func type(_ text: String, from cursor: Cursor?) async -> String? {
         for (index, character) in text.enumerated() {
             // Looked at again on the way: the cursor may move to another field, or to a password.
             if index % 10 == 0, let why = Cursor.whyNotType(from: cursor) { return index == 0 ? why : why + " (some of it was typed)" }

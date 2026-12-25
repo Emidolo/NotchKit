@@ -44,15 +44,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: make app CONFIG=debug
         working-directory: macos
+      - run: brew install --quiet whisper-cpp
+      # Before the pictures: it leaves the speech model there for them.
+      - run: make test TEST_FLAGS="--filter 'aVoiceIsWrittenDown|dictationIsTypedIntoAnotherApp'"
+        working-directory: macos
+        env:
+          NOTCHKIT_NETWORK_TESTS: 1
       - run: Scripts/pictures.sh
+        if: always()
         working-directory: macos
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mac-pictures
           path: macos/build/pictures
-      - run: brew install --quiet whisper-cpp
-      - run: make test TEST_FLAGS="--filter aVoiceIsWrittenDown"
-        working-directory: macos
-        env:
-          NOTCHKIT_NETWORK_TESTS: 1
