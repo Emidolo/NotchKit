@@ -60,7 +60,7 @@ struct EmptyHint: View {
 final class WidgetStore {
     static let shared = WidgetStore()
     /// The central widget list: everything the app has, in default order. A new widget is added here.
-    static let registry: [Widget] = [.music, .youTube, .converter, .keepAwake, .calendar, .limits, .ask, .typer, .wallpaper]
+    static let registry: [Widget] = [.music, .youTube, .converter, .keepAwake, .calendar, .limits, .ask, .typer, .wallpaper, .study, .dictation, .monitor]
         + (VoiceModel.available ? [.voice] : [])
 
     private(set) var order: [String] { didSet { UserDefaults.standard.set(order, forKey: "widgetOrder") } }
@@ -83,10 +83,33 @@ final class WidgetStore {
     /// Every widget in the user's order.
     var all: [Widget] { order.compactMap { id in WidgetStore.registry.first { $0.id == id } } }
 
+    /// What stays in school mode, in the order Home and All tools show it.
+    static let school = ["study", "dictation", "ask", "converter", "calendar", "keepAwake", "monitor"]
+
+    /// What All tools shows: everything, or only what is for studying.
+    var offered: [Widget] {
+        schoolMode ? WidgetStore.school.compactMap { id in WidgetStore.registry.first { $0.id == id } } : all
+    }
+
+    /// Puts away everything that isn't for studying: no song on Home, no offers for copied links. Nothing already running stops.
+    var schoolMode = UserDefaults.standard.bool(forKey: "schoolMode") {
+        didSet {
+            UserDefaults.standard.set(schoolMode, forKey: "schoolMode")
+            if schoolMode { TyperModel.shared.setArmed(false) }
+            Clipboard.refresh()
+        }
+    }
+
     static let homeLimit = 4
 
     /// What Home offers, in the user's order. Music has its own place there.
     var homeActions: [Widget] {
+        if schoolMode { return Array(offered.prefix(WidgetStore.homeLimit)) }
+        return chosenActions
+    }
+
+    /// What the user picked for Home, whether or not school mode covers it now.
+    var chosenActions: [Widget] {
         let chosen = home ?? WidgetStore.defaultHome(hasAgents: WidgetStore.hasAgents)
         return Array(all.filter { $0.id != Widget.music.id && chosen.contains($0.id) }.prefix(WidgetStore.homeLimit))
     }
@@ -100,7 +123,7 @@ final class WidgetStore {
 
     /// Home holds four; a fifth is refused.
     func setOnHome(_ id: String, _ on: Bool) {
-        var ids = homeActions.map(\.id).filter { $0 != id }
+        var ids = chosenActions.map(\.id).filter { $0 != id }
         if on {
             guard ids.count < WidgetStore.homeLimit else { return }
             ids.append(id)

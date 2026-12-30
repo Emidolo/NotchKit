@@ -62,6 +62,10 @@ final class NotchController {
         if Self.settingsPage(page) == .keepAwakeAdvanced {
             return NotchGeometry.toolSize(screen: screen, strip: stripHeight, chosenHeight: stripHeight + 380)
         }
+        // These are lists too, with a line to type in above them.
+        if [Widget.study.id, Widget.dictation.id, Widget.monitor.id].contains(page) {
+            return NotchGeometry.toolSize(screen: screen, strip: stripHeight, chosenHeight: stripHeight + 250)
+        }
         return WidgetStore.shared.all.contains { $0.id == page }
             ? NotchGeometry.toolSize(screen: screen, strip: stripHeight, chosenHeight: panelHeight)
             : NotchGeometry.homeSize(screen: screen, strip: stripHeight)

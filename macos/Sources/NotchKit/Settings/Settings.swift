@@ -34,13 +34,24 @@ final class Preferences {
             applyShortcut()
         }
     }
+    /// ⌃⌥D for dictation. Taken only once dictation is set up, as other apps use those keys too.
+    var dictationShortcut = defaults.object(forKey: "dictationShortcut") as? Bool ?? true {
+        didSet {
+            Preferences.defaults.set(dictationShortcut, forKey: "dictationShortcut")
+            applyShortcut()
+        }
+    }
     /// The system refused the shortcut, usually because another app has it.
     private(set) var shortcutRefused = false
+    private(set) var dictationShortcutRefused = false
     private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
     private(set) var launchAtLoginError: String?
 
     func applyShortcut() {
+        // The keys the user chose go first, in case they are the ones dictation uses.
+        _ = HotKey.setDictation(false)
         shortcutRefused = !HotKey.set(shortcutEnabled ? shortcut : nil)
+        dictationShortcutRefused = !HotKey.setDictation(dictationShortcut && DictationModel.shared.ready)
     }
 
     func setLaunchAtLogin(_ on: Bool) {
@@ -178,7 +189,7 @@ private struct HomeSettings: View {
     private let store = WidgetStore.shared
 
     var body: some View {
-        let picked = store.homeActions.map(\.id), full = picked.count >= WidgetStore.homeLimit
+        let picked = store.chosenActions.map(\.id), full = picked.count >= WidgetStore.homeLimit
         TileGrid(tiles: [Tile(title: "Now playing", icon: Widget.music.icon, on: store.showsMusicOnHome, hint: "The song, beside the rest") {
             store.showsMusicOnHome.toggle()
         }] + WidgetStore.registry.filter { $0.id != Widget.music.id }.map { widget in
@@ -202,6 +213,7 @@ final class ShortcutRecorder {
         NotchController.shared.takeKeys()
         // Otherwise pressing the current shortcut again would close the notch.
         _ = HotKey.set(nil)
+        _ = HotKey.setDictation(false)
         // Only sees keys while the notch has the keyboard, and swallows them so they don't type anywhere.
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             MainActor.assumeIsolated { ShortcutRecorder.shared.take(event) }
